@@ -178,12 +178,20 @@ export interface ApplyTacticRequest {
 }
 
 /** Response from applying a tactic. */
+/** What a failed tactic reports beyond its message, for display on the goal. */
+export type ErrorDetail =
+  | { kind: "type-mismatch"; expected: string; got: string; message: string }
+  | { kind: "pi-type-hint"; lemmaName: string; paramCount: number; message: string }
+  | { kind: "generic"; message: string };
+
 export interface ApplyTacticResponse {
   success: boolean;
   /** Updated proof tree after tactic application. */
   proofTree: ProofTree;
   /** Error message if success is false. */
   error?: string;
+  /** The error in structured form, when the worker could classify it. */
+  errorDetail?: ErrorDetail;
 }
 
 // ============================================================================
