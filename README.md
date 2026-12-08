@@ -13,6 +13,9 @@ We have published the Pie language server as a VSCode extension, named [pie-lsp]
 
 ## Getting Started
 
+The Pie interpreter needs Node 24 (the version in `.node-version`; see the [Node.js version](https://github.com/source-academy/documentation/blob/main/app/developer/node-version.md) page).
+The language server (`src/language-server`) runs in the Node that VS Code brings, so its `@types/node` follows the oldest VS Code that its `engines.vscode` allows (VS Code 1.103 runs Node 22), not Node 24.
+
 To get started with the Pie interpreter:
 
 1. Clone the repository:
