@@ -1,6 +1,9 @@
 {
   "name": "@sourceacademy/pie-slang",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=24"
+  },
   "description": "Implementation of Pie in TypeScript, following the book: The Little Typer",
   "keywords": [
     "Pie",
@@ -30,7 +33,7 @@
     "@rollup/plugin-typescript": "^12.1.4",
     "@types/estree": "^1.0.6",
     "@types/jest": "^29.5.14",
-    "@types/node": "^25.0.10",
+    "@types/node": "^24.0.0",
     "babel-jest": "^30.2.0",
     "eslint": "^10.0.2",
     "globals": "^17.1.0",
