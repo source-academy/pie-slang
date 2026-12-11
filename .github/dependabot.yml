@@ -15,6 +15,7 @@ updates:
     # Check the npm registry for updates every day (weekdays)
     schedule:
       interval: "daily"
+    open-pull-requests-limit: 0 # version updates come from Renovate; Dependabot is kept for security updates only
     # Node is one version for every Source Academy repository, decided on the documentation site
     # (Node.js version); the types follow it. The next version is a decision, not an update.
     ignore:
