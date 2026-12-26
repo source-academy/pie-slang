@@ -1,5 +1,4 @@
-import { BasicEvaluator } from "conductor/dist/conductor/runner";
-import { IRunnerPlugin } from "conductor/dist/conductor/runner/types";
+import { BasicEvaluator, type IRunnerPlugin } from "@sourceacademy/conductor/runner";
 export declare class PieEvaluator extends BasicEvaluator {
     private executionCount;
     constructor(conductor: IRunnerPlugin);
