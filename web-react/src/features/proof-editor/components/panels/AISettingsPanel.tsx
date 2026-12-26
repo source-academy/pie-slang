@@ -1,5 +1,5 @@
 import { loggedAiFetch } from '@pie/solver/ai-call-log';
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useHintStore } from '../../store';
 import { Sparkles, Eye, EyeOff, Check, AlertCircle, Cpu } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
@@ -74,7 +74,15 @@ export function AISettingsPanel() {
     setLoraApiKey(null);
   }, [setLoraApiKey]);
 
+  // The check in flight, so a newer check or unmounting cancels it.
+  const healthCheck = useRef<AbortController | null>(null);
+
   const checkLoraHealth = useCallback(async (url: string) => {
+    healthCheck.current?.abort();
+    const controller = new AbortController();
+    healthCheck.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 5000);
+
     setLoraHealth('checking');
     try {
       // Runpod's /health requires the Bearer token; a local server ignores it.
@@ -83,16 +91,29 @@ export function AISettingsPanel() {
       if (key && url.includes('runpod.ai')) headers['Authorization'] = `Bearer ${key}`;
       const resp = await loggedAiFetch({ provider: url.includes('runpod.ai') ? 'runpod' : 'lora', operation: 'health' }, `${url.replace(/\/+$/, '')}/health`, {
         headers,
-        signal: AbortSignal.timeout(5000),
+        signal: controller.signal,
       });
-      if (resp.ok) {
-        setLoraHealth('ok');
-      } else {
-        setLoraHealth('error');
+      if (healthCheck.current === controller) {
+        setLoraHealth(resp.ok ? 'ok' : 'error');
       }
     } catch {
-      setLoraHealth('error');
+      // A newer check or unmounting also aborts; then healthCheck no longer
+      // holds this controller, and whoever replaced it owns the state. The
+      // timeout aborts with the controller still current: the server is down.
+      if (healthCheck.current === controller) {
+        setLoraHealth('error');
+      }
+    } finally {
+      clearTimeout(timeout);
     }
+  }, []);
+
+  // Cancel a check still in flight when the panel unmounts.
+  useEffect(() => {
+    return () => {
+      healthCheck.current?.abort();
+      healthCheck.current = null;
+    };
   }, []);
 
   // Check health on mount if URL is set

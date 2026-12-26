@@ -73,6 +73,9 @@ interface LoraPrediction {
   validated: boolean;
 }
 
+/** How long to wait for the LoRA server before falling back. */
+const LORA_REQUEST_TIMEOUT_MS = 15_000;
+
 /** Cache of validated LoRA predictions, keyed by goalId */
 const loraPredictions = new Map<string, LoraPrediction>();
 
@@ -85,13 +88,6 @@ const loraPredictions = new Map<string, LoraPrediction>();
  * Single implementation — used by both startSession and getProofTree.
  */
 function transformGoalNode(node: any): ProtoGoalNode {
-  const computeIsSubtreeComplete = (n: any): boolean => {
-    const isComplete = n.goal?.isComplete || n.completedBy;
-    if (!isComplete) return false;
-    if (!n.children || n.children.length === 0) return true;
-    return n.children.every((child: any) => computeIsSubtreeComplete(child));
-  };
-
   const goal: Goal = {
     id: node.goal.id,
     type: node.goal.type,
@@ -105,12 +101,18 @@ function transformGoalNode(node: any): ProtoGoalNode {
     isCurrent: node.goal.isCurrent,
   };
 
+  // Children first, so each node reads its children's result instead of
+  // walking its whole subtree again (linear in the size of the tree).
+  const children = (node.children || []).map(transformGoalNode);
+  const isComplete = !!(node.goal?.isComplete || node.completedBy);
+
   return {
     goal,
-    children: (node.children || []).map(transformGoalNode),
+    children,
     appliedTactic: node.appliedTactic as AppliedTactic | undefined,
     completedBy: node.completedBy as AppliedTactic | undefined,
-    isSubtreeComplete: computeIsSubtreeComplete(node),
+    isSubtreeComplete:
+      isComplete && children.every((child: ProtoGoalNode) => child.isSubtreeComplete),
   };
 }
 
@@ -1196,6 +1198,8 @@ async function fetchAndValidateLoraPrediction(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),
+        // A server that hangs must not block the fallback to the general LLM or rules.
+        signal: AbortSignal.timeout(LORA_REQUEST_TIMEOUT_MS),
       });
 
       if (!resp.ok) {
