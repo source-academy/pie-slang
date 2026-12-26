@@ -308,21 +308,19 @@ export async function addDefineTacticallyInteractive(
 
     const goal = goalResult.result as Goal;
     // Inline serialization (avoids dependency on training-data-extractor)
-    const contextEntries = Array.from(goal.context.entries())
-      .filter(([n]) => !n.startsWith('_'))
-      .map(([n, binder]) => ({
+    // Split into global (Define) and local (Free) entries in one pass, so the
+    // binder checked is always the binder of the entry being added.
+    const globalContext: { name: string; type: string }[] = [];
+    const localContext: { name: string; type: string }[] = [];
+    for (const [n, binder] of goal.context.entries()) {
+      if (n.startsWith('_')) continue;
+      const entry = {
         name: n,
         type: binder.type.readBackType(goal.context).prettyPrint(),
-      }));
-    // Split into global (Define) and local (Free) entries
-    const globalContext = contextEntries.filter((_e, i) => {
-      const [, binder] = Array.from(goal.context.entries())[i];
-      return binder instanceof Define;
-    });
-    const localContext = contextEntries.filter((_e, i) => {
-      const [, binder] = Array.from(goal.context.entries())[i];
-      return binder instanceof Free;
-    });
+      };
+      if (binder instanceof Define) globalContext.push(entry);
+      else if (binder instanceof Free) localContext.push(entry);
+    }
     const goalStr = goal.type.readBackType(goal.context).prettyPrint();
 
     let lastError: string | undefined;
