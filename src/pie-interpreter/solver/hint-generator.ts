@@ -922,12 +922,10 @@ function parseExplainResponse(
       // Always derive parameters from the LoRA tactic string (authoritative),
       // not from Gemini's JSON which may use arbitrary key names like "proofTerm".
       // The protocol expects "expression" for exact/exists, "variableName" for others.
-      if (tacticHead === "exact" || tacticHead === "exists") {
+      const protocolHead = toProtocolTacticType(tacticHead);
+      if (protocolHead === "exact" || protocolHead === "exists") {
         hint.parameters = { expression: tacticArgs };
-      } else if (tacticHead === "intro" || tacticHead === "elimNat" || tacticHead === "elim-Nat" ||
-          tacticHead === "elimList" || tacticHead === "elim-List" ||
-          tacticHead === "elimEither" || tacticHead === "elim-Either" ||
-          tacticHead === "elimAbsurd" || tacticHead === "elim-Absurd") {
+      } else if (protocolHead === "intro" || protocolHead.startsWith("elim")) {
         hint.parameters = { variableName: tacticArgs };
       }
     }
