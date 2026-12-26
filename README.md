@@ -1,5 +1,7 @@
 # pie-slang
 
+Documentation: <https://docs.sourceacademy.org>.
+
 Implementation of Pie, following [The Little Typer](https://mitpress.mit.edu/9780262536431/the-little-typer/)
 
 ## Our Online Playground
@@ -12,6 +14,9 @@ It is still under construction, especially for the language server part, so it m
 We have published the Pie language server as a VSCode extension, named [pie-lsp](https://marketplace.visualstudio.com/items?itemName=DaoxinLi.pie-lsp&ssr=false#review-details)
 
 ## Getting Started
+
+The Pie interpreter needs Node 24 (the version in `.node-version`; see the [Node.js version](https://docs.sourceacademy.org/developer/node-version) page).
+The language server (`src/language-server`) runs in the Node that VS Code brings, so its `@types/node` follows the oldest VS Code that its `engines.vscode` allows (VS Code 1.103 runs Node 22), not Node 24.
 
 To get started with the Pie interpreter:
 

@@ -1,3 +1,4 @@
+import commonjs from "@rollup/plugin-commonjs";
 import nodeResolve from "@rollup/plugin-node-resolve";
 import terser from "@rollup/plugin-terser";
 import typescript from '@rollup/plugin-typescript';
@@ -34,6 +35,23 @@ function stubNodeBuiltins() {
   };
 }
 
+// The solver calls an AI service with Node modules; the bundles that run in a browser take a stub.
+function browserTodoSolver() {
+  const dirname = path.dirname(fileURLToPath(import.meta.url));
+  const browserTodoSolverPath = path.resolve(dirname, 'src/pie-interpreter/solver/todo-solver.browser.ts');
+  const browserTodoSolverSpecifiers = new Set([
+    './todo-solver',
+    '../solver/todo-solver',
+    '../../solver/todo-solver',
+  ]);
+  return {
+    name: 'browser-todo-solver',
+    resolveId(source) {
+      return browserTodoSolverSpecifiers.has(source) ? browserTodoSolverPath : null;
+    }
+  };
+}
+
 export default [
   // Main bundle for distribution
   {
@@ -43,7 +61,7 @@ export default [
       format: 'iife',
       sourcemap: true
     },
-    plugins: [typescript(), nodeResolve(), terser()]
+    plugins: [browserTodoSolver(), stubNodeBuiltins(), typescript(), nodeResolve(), commonjs(), terser()]
   },
   // Web worker bundle for the playground
   {
@@ -54,24 +72,7 @@ export default [
       sourcemap: true
     },
     plugins: [
-      (function workerTodoSolverStub() {
-        const filename = fileURLToPath(import.meta.url);
-        const dirname = path.dirname(filename);
-        const browserTodoSolverPath = path.resolve(dirname, 'src/pie-interpreter/solver/todo_solver.browser.ts');
-        const browserTodoSolverSpecifiers = new Set([
-          '../solver/todo_solver',
-          '../../solver/todo_solver',
-        ]);
-        return {
-          name: 'worker-todo-solver-stub',
-          resolveId(source) {
-            if (browserTodoSolverSpecifiers.has(source)) {
-              return browserTodoSolverPath;
-            }
-            return null;
-          }
-        };
-      })(),
+      browserTodoSolver(),
       stubNodeBuiltins(), // Stub out Node.js modules before other plugins
       typescript({
         tsconfig: false,
@@ -92,6 +93,7 @@ export default [
         browser: true,
         preferBuiltins: false
       }),
+      commonjs(),
       terser()
     ]
   },
@@ -104,24 +106,7 @@ export default [
       sourcemap: true
     },
     plugins: [
-      (function workerTodoSolverStub() {
-        const filename = fileURLToPath(import.meta.url);
-        const dirname = path.dirname(filename);
-        const browserTodoSolverPath = path.resolve(dirname, 'src/pie-interpreter/solver/todo_solver.browser.ts');
-        const browserTodoSolverSpecifiers = new Set([
-          '../solver/todo_solver',
-          '../../solver/todo_solver',
-        ]);
-        return {
-          name: 'worker-todo-solver-stub',
-          resolveId(source) {
-            if (browserTodoSolverSpecifiers.has(source)) {
-              return browserTodoSolverPath;
-            }
-            return null;
-          }
-        };
-      })(),
+      browserTodoSolver(),
       stubNodeBuiltins(), // Stub out Node.js modules before other plugins
       typescript({
         tsconfig: false,
@@ -142,6 +127,7 @@ export default [
         browser: true,
         preferBuiltins: false
       }),
+      commonjs(),
       terser()
     ]
   },
@@ -174,6 +160,7 @@ export default [
         browser: true,
         preferBuiltins: false
       }),
+      commonjs(),
       terser()
     ]
   },
@@ -191,6 +178,7 @@ export default [
         browser: true,
         preferBuiltins: false
       }),
+      commonjs(),
       terser()
     ]
   }
