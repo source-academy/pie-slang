@@ -46,7 +46,7 @@
     "globals": "^17.1.0",
     "jest": "^30.2.0",
     "monaco-editor": "^0.55.1",
-    "monaco-languageclient": "^10.2.0",
+    "monaco-languageclient": "^11.0.0",
     "resolve-cwd": "^3.0.0",
     "rollup": "^4.46.2",
     "to-fast-properties": "^4.0.0",
