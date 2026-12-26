@@ -58,7 +58,7 @@
     "vscode-languageserver-protocol": "^3.17.5"
   },
   "dependencies": {
-    "@google/genai": "^2.8.0",
+    "@google/genai": "^3.0.0",
     "@google/generative-ai": "^0.24.1",
     "@sourceacademy/conductor": "^1.0.0",
     "dotenv": "^17.2.3",
