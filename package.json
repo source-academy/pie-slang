@@ -31,6 +31,7 @@
     "@babel/preset-env": "^7.26.0",
     "@babel/preset-typescript": "^7.27.1",
     "@eslint/js": "^10.0.1",
+    "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@rollup/plugin-terser": "^1.0.0",
     "@rollup/plugin-typescript": "^12.1.4",
