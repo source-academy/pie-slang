@@ -356,7 +356,14 @@ export async function addDefineTacticallyInteractive(
       }
 
       // Apply the tactic
-      const tacticResult = proofManager.applyTactic(tactic);
+      // A rejected tactic can throw (for example from Source.check) as well as return a stop.
+      let tacticResult: Perhaps<string>;
+      try {
+        tacticResult = proofManager.applyTactic(tactic);
+      } catch (e: any) {
+        lastError = `Tactic "${tacticStr}" failed: ${e?.message ?? String(e)}`;
+        continue;
+      }
       if (tacticResult instanceof stop) {
         lastError = `Tactic "${tacticStr}" failed: ${tacticResult.message}`;
         continue;

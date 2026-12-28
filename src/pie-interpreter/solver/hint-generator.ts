@@ -7,6 +7,7 @@ import { SerializableContext } from "../utils/context";
 import type { TacticCategory } from "./hint-types";
 import { Parser } from "../parser/parser";
 import { Pi } from "../types/source";
+import { TACTIC_REQUIREMENTS } from "../protocol";
 
 const MISSING_API_KEY_ERROR = new Error(
   "DEEPSEEK_API_KEY is not set. " +
@@ -710,11 +711,21 @@ const TACTIC_NAME_TO_PROTOCOL: Record<string, string> = {
   "ind-Absurd": "elimAbsurd",
   "go-Left": "left",
   "go-Right": "right",
+  "split-Pair": "split",
 };
 
 /** Normalize a tactic head to protocol TacticType format. */
 function toProtocolTacticType(head: string): string {
   return TACTIC_NAME_TO_PROTOCOL[head] || head;
+}
+
+/** Put a predicted tactic's argument under the parameter the protocol expects for that tactic. */
+function hintParameters(protocolType: string, tacticArgs: string): Record<string, string> | undefined {
+  const requirement = (TACTIC_REQUIREMENTS as Record<string, { variableName?: boolean; expression?: boolean }>)[protocolType];
+  if (!requirement) return undefined;
+  if (requirement.expression !== undefined) return { expression: tacticArgs };
+  if (requirement.variableName !== undefined) return { variableName: tacticArgs };
+  return undefined;
 }
 
 export interface ExplainTacticRequest {
@@ -877,12 +888,9 @@ function parseExplainResponse(
     if (request.level === "full" && tacticArgs) {
       // Always derive parameters from the LoRA tactic string (authoritative),
       // not from DeepSeek's JSON which may use arbitrary key names like "proofTerm".
-      // The protocol expects "expression" for exact/exists, "variableName" for others.
-      const protocolHead = toProtocolTacticType(tacticHead);
-      if (protocolHead === "exact" || protocolHead === "exists") {
-        hint.parameters = { expression: tacticArgs };
-      } else if (protocolHead === "intro" || protocolHead.startsWith("elim")) {
-        hint.parameters = { variableName: tacticArgs };
+      const parameters = hintParameters(toProtocolTacticType(tacticHead), tacticArgs);
+      if (parameters) {
+        hint.parameters = parameters;
       }
     }
 
@@ -923,14 +931,7 @@ function buildFallbackExplanation(
         confidence: 0.9,
       };
     case "full": {
-      const params: Record<string, string> = {};
-      if (tacticArgs) {
-        if (protocolType === "exact" || protocolType === "exists") {
-          params.expression = tacticArgs;
-        } else {
-          params.variableName = tacticArgs;
-        }
-      }
+      const params: Record<string, string> = (tacticArgs && hintParameters(protocolType, tacticArgs)) || {};
       return {
         level: "full",
         category,

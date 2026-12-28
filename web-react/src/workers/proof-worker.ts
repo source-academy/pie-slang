@@ -58,6 +58,8 @@ interface ProofSession {
   globalDefinitions: GlobalEntry[];
   /** Global theorems available before the proof started (for LoRA context) */
   globalTheorems: GlobalEntry[];
+  /** Validated LoRA predictions for this proof, keyed by goal ID. Goal IDs repeat across proofs, so the cache lives with the session. */
+  loraPredictions: Map<string, LoraPrediction>;
 }
 
 const sessions = new Map<string, ProofSession>();
@@ -76,8 +78,6 @@ interface LoraPrediction {
 /** How long to wait for the LoRA server before falling back. */
 const LORA_REQUEST_TIMEOUT_MS = 15_000;
 
-/** Cache of validated LoRA predictions, keyed by goalId */
-const loraPredictions = new Map<string, LoraPrediction>();
 
 // ============================================
 // Shared helpers
@@ -319,9 +319,6 @@ const proofWorkerAPI: ProofWorkerAPI = {
   ): Promise<StartSessionResponse> {
     console.log("[ProofWorker] startSession() called for:", claimName);
 
-    // Clear stale LoRA prediction cache from previous sessions
-    loraPredictions.clear();
-
     try {
       // Dynamically import Pie modules
       console.log("[ProofWorker] Importing modules...");
@@ -540,6 +537,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
         claimType,
         globalDefinitions,
         globalTheorems,
+        loraPredictions: new Map(),
       });
 
       console.log("[ProofWorker] Session created:", sessionId);
@@ -974,7 +972,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
 
       // Try to get LoRA prediction (only on first hint request for this goal)
       let loraPrediction: LoraPrediction | undefined =
-        loraPredictions.get(request.goalId);
+        session.loraPredictions.get(request.goalId);
 
       if (!loraPrediction && request.loraServerUrl) {
         loraPrediction = (await fetchAndValidateLoraPrediction(
@@ -987,7 +985,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
           request.loraApiKey,
         )) ?? undefined;
         if (loraPrediction) {
-          loraPredictions.set(request.goalId, loraPrediction);
+          session.loraPredictions.set(request.goalId, loraPrediction);
         }
       }
 

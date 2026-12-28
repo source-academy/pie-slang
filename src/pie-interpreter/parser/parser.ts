@@ -68,6 +68,18 @@ export function schemeParse(stx: string): Extended.List[] {
   return ast;
 }
 
+/** The ind-* tactic names of the training data, mapped to the elim-* names the parser dispatches on. */
+export const TACTIC_NAME_ALIASES: Record<string, string> = {
+  'ind-Either': 'elim-Either',
+  'ind-Absurd': 'elim-Absurd',
+  'ind-nat': 'elim-Nat',
+  'ind-Nat': 'elim-Nat',
+  'ind-list': 'elim-List',
+  'ind-List': 'elim-List',
+  'ind-equal': 'elim-Equal',
+  'ind-Equal': 'elim-Equal',
+};
+
 export class Parser {
   public static parsePie(stx: string): S.Source {
     return Parser.parseElements(schemeParse(stx)[0]);
@@ -507,18 +519,7 @@ export class Parser {
 
   public static parseToTactics(element: Element): Tactic {
     let parsee = getValue(element);
-    // Normalise ind-* aliases used in training data to the elim-* names the parser expects
-    const indToElim: Record<string, string> = {
-      'ind-Either': 'elim-Either',
-      'ind-Absurd': 'elim-Absurd',
-      'ind-nat': 'elim-Nat',
-      'ind-Nat': 'elim-Nat',
-      'ind-list': 'elim-List',
-      'ind-List': 'elim-List',
-      'ind-equal': 'elim-Equal',
-      'ind-Equal': 'elim-Equal',
-    };
-    if (parsee in indToElim) parsee = indToElim[parsee];
+    if (parsee in TACTIC_NAME_ALIASES) parsee = TACTIC_NAME_ALIASES[parsee];
     if (parsee === 'exact') {
       return Maker.makeExact(
         locationToSyntax('exact', element.location),

@@ -18,7 +18,7 @@ import { ProofManager } from '../src/pie-interpreter/tactics/proof-manager';
 import { Context, Define, Free } from '../src/pie-interpreter/utils/context';
 import { go, stop } from '../src/pie-interpreter/types/utils';
 import { schemeParse } from '../src/pie-interpreter/parser/parser';
-import { Parser } from '../src/pie-interpreter/parser/parser';
+import { Parser, TACTIC_NAME_ALIASES } from '../src/pie-interpreter/parser/parser';
 import { Tactic } from '../src/pie-interpreter/tactics/tactics';
 import { sugarType } from '../src/pie-interpreter/unparser/sugar';
 
@@ -918,7 +918,8 @@ function tacticHead(t: string): string {
 }
 
 function tacticCategory(t: string): string {
-  return TACTIC_CATEGORIES[tacticHead(t)] ?? 'unknown';
+  const head = tacticHead(t);
+  return TACTIC_CATEGORIES[TACTIC_NAME_ALIASES[head] ?? head] ?? 'unknown';
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────────

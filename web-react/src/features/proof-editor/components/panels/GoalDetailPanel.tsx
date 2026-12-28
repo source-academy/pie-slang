@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import { useProofStore, useUIStore } from "../../store";
 import { useGeneralLlmAccess } from "../../store/hint-store";
 import { useGoalDescriptionStore } from "../../store/goal-description-store";
@@ -53,22 +53,12 @@ export function GoalDetailPanel() {
   // Description fetching — translates the specific subgoal type + context
   // into plain English via DeepSeek.
   // ---------------------------------------------------------------------------
-  const abortRef = useRef<AbortController | null>(null);
-
-  // Cleanup in-flight request on unmount
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, []);
-
+  // A request is never dropped when the selection moves on: the store is keyed
+  // by node, so a late answer still belongs to its own goal, and dropping it
+  // would leave that goal's entry loading forever.
   const fetchDescription = useCallback(
     async (nodeId: string) => {
       if (!generalLlm || !selectedNode) return;
-
-      abortRef.current?.abort();
-      const abortController = new AbortController();
-      abortRef.current = abortController;
 
       setLoading(nodeId);
       try {
@@ -81,10 +71,8 @@ export function GoalDetailPanel() {
           contextEntries,
           generalLlm,
         );
-        if (abortController.signal.aborted) return;
         setDescription(nodeId, text);
       } catch (e) {
-        if (abortController.signal.aborted) return;
         setError(nodeId, e instanceof Error ? e.message : String(e));
       }
     },
