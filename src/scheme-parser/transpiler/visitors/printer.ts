@@ -50,22 +50,18 @@ export class Printer implements Visitor {
   }
 
   visitNumericLiteral(node: Atomic.NumericLiteral): void {
-    //   this.indent();
     this.display(node.value.toString());
   }
 
   visitBooleanLiteral(node: Atomic.BooleanLiteral): void {
-    //   this.indent();
     this.display(node.value.toString());
   }
 
   visitStringLiteral(node: Atomic.StringLiteral): void {
-    //   this.indent();
     this.display(node.value);
   }
 
   visitLambda(node: Atomic.Lambda): void {
-    //   this.indent();
     this.display("( lambda ");
     this.display("( ");
     node.params.forEach(parameter => {
@@ -86,7 +82,6 @@ export class Printer implements Visitor {
     this.display(node.name);
   }
   visitDefinition(node: Atomic.Definition): any {
-    // this.indent();
     this.display("( define ");
     node.name.accept(this.increment());
     this.display(" ");
@@ -95,7 +90,6 @@ export class Printer implements Visitor {
   }
 
   visitApplication(node: Atomic.Application): any {
-    // this.indent();
     this.display("( ");
     node.operator.accept(this.increment());
     node.operands.forEach(operand => {
@@ -106,7 +100,6 @@ export class Printer implements Visitor {
   }
 
   visitConditional(node: Atomic.Conditional): any {
-    // this.indent();
     this.display("( if ");
     node.test.accept(this.increment());
     this.display(" ");
@@ -117,7 +110,6 @@ export class Printer implements Visitor {
   }
 
   visitPair(node: Atomic.Pair): any {
-    // this.indent();
     this.display("( cons ");
     node.car.accept(this.increment());
     this.display(" ");
@@ -125,24 +117,20 @@ export class Printer implements Visitor {
     this.display(")");
   }
   visitNil(node: Atomic.Nil): any {
-    // this.indent();
     this.display("()");
   }
 
   visitSymbol(node: Atomic.Symbol): any {
-    // this.indent();
     this.display(node.value);
   }
 
   visitSpliceMarker(node: Atomic.SpliceMarker): any {
-    // this.indent();
     this.display(",@");
     this.display(node.value);
     this.display(" ");
   }
 
   visitReassignment(node: Atomic.Reassignment): any {
-    // this.indent();
     this.display("( set! ");
     node.name.accept(this.increment());
     node.value.accept(this.increment());
@@ -156,7 +144,6 @@ export class Printer implements Visitor {
     throw new Error("Method not implemented.");
   }
   visitVector(node: Atomic.Vector) {
-    // this.indent();
     this.display("#( ");
     node.elements.forEach(element => {
       this.display(" ");
@@ -167,7 +154,6 @@ export class Printer implements Visitor {
 
   // Extended AST
   visitFunctionDefinition(node: Extended.FunctionDefinition): any {
-    // this.indent();
     this.display("( define ");
     this.display("( ");
     node.name.accept(this);
@@ -195,7 +181,6 @@ export class Printer implements Visitor {
   }
 
   visitList(node: Extended.List): any {
-    // this.indent();
     this.display("( list ");
     node.elements.forEach(value => {
       this.display(" ");
@@ -208,7 +193,6 @@ export class Printer implements Visitor {
   }
 
   visitBegin(node: Extended.Begin): any {
-    // this.indent();
     this.display("( begin ");
     node.expressions.forEach(expression => {
       this.display(" ");
@@ -218,14 +202,12 @@ export class Printer implements Visitor {
   }
 
   visitDelay(node: Extended.Delay): any {
-    // this.indent();
     this.display("( delay ");
     node.expression.accept(this.increment());
     this.display(") ");
   }
 
   visitDefineSyntax(node: Atomic.DefineSyntax) {
-    // this.indent();
     this.display("( define-syntax ");
     node.name.accept(this.increment());
     this.display(" ");
@@ -234,7 +216,6 @@ export class Printer implements Visitor {
   }
 
   visitSyntaxRules(node: Atomic.SyntaxRules) {
-    // this.indent();
     this.display("( syntax-rules ");
     this.display("( ");
     node.literals.forEach(literal => {
