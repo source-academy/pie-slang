@@ -736,7 +736,7 @@ document.addEventListener("DOMContentLoaded", function () {
   downloadBtn.addEventListener("click", function () {
     const editor = window.__pieEditor;
     if (!editor) {
-      // todo: when refactored with react; use proper modal
+      // TODO(#246): when refactored with react; use proper modal
       // ugly alert for now...
       return alert("Editor not initialised yet.");
     }
