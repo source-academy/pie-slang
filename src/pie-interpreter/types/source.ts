@@ -2124,7 +2124,7 @@ export class GeneralTypeConstructor extends Source {
     const normalized_params: C.Core[] = []
     const normalized_indices: C.Core[] = []
 
-    //TODO: verify name sameness check is not necessary
+    //TODO(#242): verify name sameness check is not necessary
 
     if(!(cur_val instanceof V.InductiveType)) {
       return new stop(this.location, new Message(['target type is not user defined inductive type, or use the wrong type']))
