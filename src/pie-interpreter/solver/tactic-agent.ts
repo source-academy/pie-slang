@@ -230,7 +230,7 @@ export async function runTacticAgent(
     const currentGoal = (pm.currentState!.getCurrentGoal() as go<Goal>).result;
     log(`\nGoal: ${serializeGoal(currentGoal)}`);
 
-    let errorHistory: string[] = [];
+    const errorHistory: string[] = [];
     let goalSolved = false;
 
     for (let retry = 0; retry <= maxRetriesPerGoal; retry++) {

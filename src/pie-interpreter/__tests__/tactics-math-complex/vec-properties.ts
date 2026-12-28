@@ -6,20 +6,6 @@ const arithPreamble = `
 (define + (λ (n j) (iter-Nat n j (λ (x) (add1 x)))))
 `;
 
-const arithLemmas = `${arithPreamble}
-(claim n+0=n (Π ((n Nat)) (= Nat (+ n 0) n)))
-(define n+0=n (λ (n) (ind-Nat n (λ (k) (= Nat (+ k 0) k)) (same 0) (λ (n-1 ih) (cong ih (+ 1))))))
-
-(claim +add1 (Π ((n Nat) (m Nat)) (= Nat (+ n (add1 m)) (add1 (+ n m)))))
-(define +add1 (λ (n m) (ind-Nat n (λ (k) (= Nat (+ k (add1 m)) (add1 (+ k m)))) (same (add1 m)) (λ (n-1 ih) (cong ih (+ 1))))))
-
-(claim +-comm (Π ((n Nat) (m Nat)) (= Nat (+ n m) (+ m n))))
-(define +-comm (λ (n m) (ind-Nat n (λ (k) (= Nat (+ k m) (+ m k))) (symm (n+0=n m)) (λ (n-1 ih) (trans (cong ih (+ 1)) (symm (+add1 m n-1)))))))
-
-(claim +-assoc (Π ((a Nat) (b Nat) (c Nat)) (= Nat (+ (+ a b) c) (+ a (+ b c)))))
-(define +-assoc (λ (a b c) (ind-Nat a (λ (k) (= Nat (+ (+ k b) c) (+ k (+ b c)))) (same (+ b c)) (λ (a-1 ih) (cong ih (+ 1))))))
-`;
-
 const vecPreamble = `${arithPreamble}
 (claim replicate (Π ((E U) (n Nat)) (→ E (Vec E n))))
 (define replicate (λ (E n e) (ind-Nat n (λ (k) (Vec E k)) vecnil (λ (n-1 ih) (vec:: e ih)))))

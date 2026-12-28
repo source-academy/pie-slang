@@ -108,7 +108,7 @@ Your hint (1-2 sentences):`;
     return await callDeepSeek(apiKey, prompt);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Failed to generate hint: ${message}`);
+    throw new Error(`Failed to generate hint: ${message}`, { cause: error });
   }
 }
 
@@ -166,7 +166,7 @@ Your hint (1-2 sentences):`;
     return await callDeepSeek(apiKey, prompt);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Failed to generate hint: ${message}`);
+    throw new Error(`Failed to generate hint: ${message}`, { cause: error });
   }
 }
 
@@ -552,7 +552,7 @@ export function generateRuleBasedHint(
 
     case "full": {
       const tacticType = previousHint?.tacticType || "intro";
-      let parameters: Record<string, string> = {};
+      let parameters: Record<string, string>;
       let explanation: string;
       let confidence = 0.7;
 

@@ -13,13 +13,6 @@ const monusDef = `
 (define monus (λ (n m) (iter-Nat m n (λ (x) (which-Nat x 0 (λ (y) y))))))
 `;
 
-const minMaxDef = `
-(claim min (→ Nat Nat Nat))
-(define min (λ (a b) (monus a (monus a b))))
-(claim max (→ Nat Nat Nat))
-(define max (λ (a b) (+ b (monus a b))))
-`;
-
 describe("GCD and Euclidean Properties", () => {
 
   describe("GCD Base Cases", () => {

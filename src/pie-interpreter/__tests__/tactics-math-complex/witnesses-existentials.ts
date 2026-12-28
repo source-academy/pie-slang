@@ -8,20 +8,6 @@ const arithPreamble = `
 (define * (lambda (n m) (iter-Nat n 0 (+ m))))
 `;
 
-const arithLemmas = `${arithPreamble}
-(claim n+0=n (Pi ((n Nat)) (= Nat (+ n 0) n)))
-(define n+0=n (lambda (n) (ind-Nat n (lambda (k) (= Nat (+ k 0) k)) (same 0) (lambda (n-1 ih) (cong ih (+ 1))))))
-
-(claim +add1 (Pi ((n Nat) (m Nat)) (= Nat (+ n (add1 m)) (add1 (+ n m)))))
-(define +add1 (lambda (n m) (ind-Nat n (lambda (k) (= Nat (+ k (add1 m)) (add1 (+ k m)))) (same (add1 m)) (lambda (n-1 ih) (cong ih (+ 1))))))
-
-(claim +-comm (Pi ((n Nat) (m Nat)) (= Nat (+ n m) (+ m n))))
-(define +-comm (lambda (n m) (ind-Nat n (lambda (k) (= Nat (+ k m) (+ m k))) (symm (n+0=n m)) (lambda (n-1 ih) (trans (cong ih (+ 1)) (symm (+add1 m n-1)))))))
-
-(claim +-assoc (Pi ((a Nat) (b Nat) (c Nat)) (= Nat (+ (+ a b) c) (+ a (+ b c)))))
-(define +-assoc (lambda (a b c) (ind-Nat a (lambda (k) (= Nat (+ (+ k b) c) (+ k (+ b c)))) (same (+ b c)) (lambda (a-1 ih) (cong ih (+ 1))))))
-`;
-
 const powPreamble = `${arithPreamble}
 (claim pow (-> Nat Nat Nat))
 (define pow (lambda (base exp) (iter-Nat exp 1 (* base))))

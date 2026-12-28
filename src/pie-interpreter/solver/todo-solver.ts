@@ -106,7 +106,8 @@ async function getProjectFiles(): Promise<Map<string, string>> {
 
 // Build and cache project context string
 async function getOrBuildProjectContext(): Promise<string> {
-  const { path: pathModule } = getNodeModules();
+  // Called for its check: throws outside Node before any work is done.
+  getNodeModules();
 
   if (cachedProjectContext) {
     return cachedProjectContext;

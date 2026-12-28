@@ -5,7 +5,7 @@ import { Core } from '../types/core';
 import { Value, Pi, Neutral, Nat } from '../types/value';
 import { Context, contextToEnvironment, Define, extendContext, Free, valInContext } from '../utils/context';
 
-import { doApp, doReplace, indVecStepType } from '../evaluator/evaluator';
+import { doApp, indVecStepType } from '../evaluator/evaluator';
 import { readBack } from '../evaluator/utils';
 import { fresh } from '../types/utils';
 import { Variable } from '../types/neutral';

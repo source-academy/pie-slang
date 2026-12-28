@@ -504,21 +504,6 @@ describe("Negation and Contradiction", () => {
     });
 
     it("double contrapositive returns to original direction", () => {
-      const str = `
-(claim double-contra
-  (Π ((A U) (B U))
-    (→ (→ A B)
-       (→ (→ (→ B Absurd) Absurd)
-          (→ (→ A Absurd) Absurd)))))
-(define-tactically double-contra
-  ((intro A)
-   (intro B)
-   (intro f)
-   (intro nn-b)
-   (intro neg-a)
-   (exact (nn-b (λ (neg-b) (neg-a (the A (ind-Absurd (neg-b (f (ind-Absurd (neg-a (the A (ind-Absurd (nn-b neg-b) A))) B))) A))))))))
-`;
-      // This is too complex; let's use a simpler approach
       const str2 = `
 (claim double-contra
   (Π ((A U) (B U))

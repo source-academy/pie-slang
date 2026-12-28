@@ -9,7 +9,7 @@ import { Source} from '../types/source';
 import { Variable } from '../types/neutral';
 import { ProofManager } from '../tactics/proof-manager';
 import { Tactic } from '../tactics/tactics';
-import { Goal, ProofTreeData } from '../tactics/proofstate';
+import { Goal } from '../tactics/proofstate';
 import { schemeParse, Parser } from '../parser/parser';
 
 /*
@@ -152,6 +152,7 @@ export function addDefineTacticallyToContext(
 
   if (collectPath && !tacticListener) {
     // Lazy import to avoid circular dependency (training-data-extractor imports from context)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { serializeContext, serializeGoal } = require('../tactics/training-data-extractor');
 
     // Get theorem type from claim
@@ -160,6 +161,7 @@ export function addDefineTacticallyToContext(
       const theoremTypeCore = claim.type.readBackType(ctx);
       let theoremType: string;
       try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: sugar imports from context
         const { sugarType } = require('../unparser/sugar');
         theoremType = sugarType(theoremTypeCore, ctx);
       } catch {
@@ -238,6 +240,7 @@ export function addDefineTacticallyToContext(
   if (proofTerm) {
     // Flush buffer to file on successful proof
     if (buffer && buffer.length > 0 && collectPath) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: Node-only, this file is also bundled for the browser
       const fs = require('fs');
       const lines = buffer.map(ex => JSON.stringify(ex)).join('\n') + '\n';
       fs.appendFileSync(collectPath, lines);

@@ -264,10 +264,6 @@ describe("Equality Tactics", () => {
     });
 
     it("errors when to-side not found in goal (auto-motive)", () => {
-      const str = `${arithPreamble}
-(claim eq (= Nat 5 3))
-(define eq (the (= Nat 5 3) TODO))
-`;
       // Can't really test this without a valid proof of (= Nat 5 3)
       // so just test that rewrite with a valid eq but non-matching goal fails
       const str2 = `

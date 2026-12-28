@@ -644,6 +644,7 @@ export class SchemeReal {
       return SchemeReal.NAN;
     } else if (value === 0) {
       return SchemeReal.INEXACT_ZERO;
+    // eslint-disable-next-line no-compare-neg-zero -- unreachable: `value === 0` above already matches -0
     } else if (value === -0) {
       return SchemeReal.INEXACT_NEG_ZERO;
     }
