@@ -17,7 +17,7 @@ type What = 'definition'
   | ['TODO', SerializableContext, Core, Renaming];
 
 
-// TODO: Implement PieInfoHook
+// TODO(#241): Implement PieInfoHook
 
 export function PieInfoHook(where: Location, what: What): void {
   if (Array.isArray(what) && what[0] === 'TODO') {
@@ -25,7 +25,7 @@ export function PieInfoHook(where: Location, what: What): void {
 
     // Reconstruct the actual Context from SerializableContext
     // For now, we'll use a simpler approach - just pass empty context
-    // TODO: Properly deserialize SerializableContext to Context
+    // TODO(#241): Properly deserialize SerializableContext to Context
     const ctx = new Map();
 
     // Convert Core type to Value for storage

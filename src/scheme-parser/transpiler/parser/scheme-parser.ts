@@ -1879,7 +1879,7 @@ export class SchemeParser implements Parser {
       // and append them here.
 
       // assumption - all imports are top level forms. We will hoist all imports to the top.
-      // TODO: Figure out how to assert imports as top level forms.
+      // TODO(#243): Figure out how to assert imports as top level forms.
       const importElements: Expression[] = topElements.filter(
         e => e instanceof Atomic.Import
       );

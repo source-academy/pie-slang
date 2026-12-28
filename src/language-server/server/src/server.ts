@@ -851,7 +851,7 @@ function processDefineTacticallyDeclaration(defineTactically: DefineTactically, 
         }
 
 
-        // TODO: Update this when ProofManager provides context access
+        // TODO(#241): Update this when ProofManager provides context access
         return context;
     } catch (error) {
         const range = locationToRange(defineTactically.location);
