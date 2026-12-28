@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { useProofSession } from '../../hooks/useProofSession';
 import { useGeneratedProofScript } from '../../store';
 import { useExampleStore } from '../../store/example-store';
+import { PieSourceEditor } from '../editor/PieSourceEditor';
 
 /**
  * Sample Pie source code for demonstration.
@@ -25,7 +26,7 @@ const SAMPLE_SOURCE = `; Define addition function
  * SourceCodePanel - Collapsible panel for entering Pie source code and starting proofs.
  *
  * Features:
- * - Text area for Pie source code (claims, definitions)
+ * - Monaco editor for Pie source code (claims, definitions), with live type errors
  * - Input field for claim name to prove
  * - "Start Proof" button
  * - Auto-collapses after starting proof
@@ -34,6 +35,7 @@ const SAMPLE_SOURCE = `; Define addition function
  */
 export function SourceCodePanel() {
   const [isExpanded, setIsExpanded] = useState(true);
+  const [problemCount, setProblemCount] = useState(0);
 
   // Get example from store
   const selectedExample = useExampleStore((s) => s.selectedExample);
@@ -112,13 +114,19 @@ export function SourceCodePanel() {
               <label className="mb-1 block text-sm font-medium text-muted-foreground">
                 Pie Source Code
               </label>
-              <textarea
-                className="h-32 w-full rounded-md border bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                placeholder="Enter Pie source code (claims, definitions)..."
-                value={sourceCode}
-                onChange={(e) => setExampleSource(e.target.value)}
-                disabled={isLoading}
-              />
+              <div className="overflow-hidden rounded-md border">
+                <PieSourceEditor
+                  value={sourceCode}
+                  onChange={setExampleSource}
+                  readOnly={isLoading}
+                  onProblemCount={setProblemCount}
+                />
+              </div>
+              {problemCount > 0 && (
+                <p className="mt-1 text-xs text-destructive">
+                  {problemCount} problem{problemCount > 1 ? 's' : ''} in source: hover a red underline for the message.
+                </p>
+              )}
             </div>
 
             {/* Claim name and button */}
