@@ -100,7 +100,7 @@ export function GoalDetailPanel() {
   // ---------------------------------------------------------------------------
   if (!selectedNode) {
     return (
-      <div className="w-80 border-l bg-gray-50 p-4">
+      <div className="p-4">
         <p className="text-sm text-gray-500">Click on a goal to see details</p>
       </div>
     );
@@ -116,7 +116,7 @@ export function GoalDetailPanel() {
   };
 
   return (
-    <div className="w-80 border-l bg-white overflow-y-auto">
+    <div className="bg-white">
       {/* Header */}
       <div className="flex items-center justify-between border-b p-4">
         <h2 className="font-semibold">Goal Details</h2>

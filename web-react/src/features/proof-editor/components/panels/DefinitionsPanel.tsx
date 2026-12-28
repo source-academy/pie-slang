@@ -6,8 +6,6 @@ interface DefinitionsPanelProps {
   definitions: GlobalEntry[];
   theorems: GlobalEntry[];
   onSelect?: (name: string) => void;
-  collapsed?: boolean;
-  onToggleCollapse?: () => void;
 }
 
 /**
@@ -21,8 +19,6 @@ export function DefinitionsPanel({
   definitions,
   theorems,
   onSelect,
-  collapsed = false,
-  onToggleCollapse,
 }: DefinitionsPanelProps) {
   const [expandedSection, setExpandedSection] = useState<'definitions' | 'theorems' | null>('theorems');
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
@@ -32,40 +28,8 @@ export function DefinitionsPanel({
     onSelect?.(name);
   };
 
-  if (collapsed) {
-    return (
-      <div className="w-10 border-l bg-gray-50 flex flex-col items-center pt-2">
-        <button
-          onClick={onToggleCollapse}
-          className="p-2 rounded hover:bg-gray-200"
-          title="Expand sidebar"
-        >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
-          </svg>
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <div className="w-64 border-l bg-gray-50 flex flex-col overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b bg-white p-3">
-        <h2 className="font-semibold text-sm">Context</h2>
-        {onToggleCollapse && (
-          <button
-            onClick={onToggleCollapse}
-            className="p-1 rounded hover:bg-gray-100"
-            title="Collapse sidebar"
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" />
-            </svg>
-          </button>
-        )}
-      </div>
-
+    <div className="flex flex-col">
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-2 space-y-2">
         {/* Theorem Library Zone */}

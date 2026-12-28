@@ -145,7 +145,8 @@ export function addDefineTacticallyToContext(
   }
 
   // Auto-collection mode: when COLLECT_TRAINING_DATA env var is set and no explicit listener
-  const collectPath = process.env.COLLECT_TRAINING_DATA;
+  // In a browser there is no process; training data is only collected under Node.
+  const collectPath = typeof process !== "undefined" ? process.env.COLLECT_TRAINING_DATA : undefined;
   type TrainingExample = import('../tactics/training-data-extractor').TrainingExample;
   let buffer: TrainingExample[] | null = null;
   let effectiveListener = tacticListener;

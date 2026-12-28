@@ -4,7 +4,6 @@ import { ProofCanvas } from '@/features/proof-editor/components/ProofCanvas';
 import { DetailPanel } from '@/features/proof-editor/components/panels/DetailPanel';
 import { TacticPalette } from '@/features/proof-editor/components/panels/TacticPalette';
 import { SourceCodePanel } from '@/features/proof-editor/components/panels/SourceCodePanel';
-import { DefinitionsPanel } from '@/features/proof-editor/components/panels/DefinitionsPanel';
 import { AISettingsPanel } from '@/features/proof-editor/components/panels/AISettingsPanel';
 import { useProofSession } from '@/features/proof-editor/hooks/useProofSession';
 import { useKeyboardShortcuts } from '@/features/proof-editor/hooks/useKeyboardShortcuts';
@@ -17,15 +16,33 @@ import { EXAMPLES } from '@/features/proof-editor/data/examples';
 import { ProofPicker } from '@/features/proof-editor/components/ProofPicker';
 import type { GlobalEntry } from '@pie/protocol';
 
+const SOURCE_COLLAPSED_KEY = 'pie.sourceCollapsed';
+
+function readSourceCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SOURCE_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSourceCollapsed(collapsed: boolean) {
+  try {
+    localStorage.setItem(SOURCE_COLLAPSED_KEY, collapsed ? '1' : '0');
+  } catch {
+    // Storage can be unavailable (private mode); the choice then lasts for the visit.
+  }
+}
+
 function AppContent() {
-  const { applyTactic, startSession, scan, error, sessionId } = useProofSession();
+  const { applyTactic, startSession, scan, sessionId } = useProofSession();
   const updateNode = useProofStore((s) => s.updateNode);
   const nodes = useProofStore((s) => s.nodes);
   const isComplete = useProofStore((s) => s.isComplete);
   const getProofTreeForWorker = useProofStore((s) => s.getProofTreeForWorker);
   const setManualPosition = useProofStore((s) => s.setManualPosition);
-  const [tacticError, setTacticError] = useState<string | null>(null);
-  const [definitionsPanelCollapsed, setDefinitionsPanelCollapsed] = useState(false);
+  const [sourceCollapsed, setSourceCollapsed] = useState(readSourceCollapsed);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [foundClaims, setFoundClaims] = useState<GlobalEntry[]>([]);
   const [foundTheorems, setFoundTheorems] = useState<GlobalEntry[]>([]);
   const [selectedProof, setSelectedProof] = useState<string | null>(null);
@@ -44,6 +61,12 @@ function AppContent() {
 
   // Use metadata store for global context
   const globalContext = useMetadataStore((s) => s.globalContext);
+  const activeClaimName = useProofStore((s) => s.claimName);
+
+  const setSourcePanelCollapsed = useCallback((collapsed: boolean) => {
+    setSourceCollapsed(collapsed);
+    writeSourceCollapsed(collapsed);
+  }, []);
 
   const handleSelectProof = useCallback(async (proofName: string) => {
     if (!exampleSource) return;
@@ -94,7 +117,6 @@ function AppContent() {
   // Set up the global callback for tactic application
   const handleApplyTactic = useCallback(async (options: ApplyTacticOptions) => {
     const { goalId, tacticType, params, tacticNodeId } = options;
-    setTacticError(null);
 
     // Transfer tactic node position to the new tactic ID before sync
     // The new tactic will be created with ID "tactic-for-{goalId}"
@@ -115,7 +137,6 @@ function AppContent() {
       } else {
         // Failure: update tactic node with error status
         const errorMsg = result.error || 'Tactic application failed';
-        setTacticError(errorMsg);
 
         // Propagate error to the goal node for canvas visualization
         const tacticLabel = params.expression || params.variableName
@@ -137,7 +158,6 @@ function AppContent() {
       }
     } catch (e) {
       const errorMsg = e instanceof Error ? e.message : String(e);
-      setTacticError(errorMsg);
 
       // Propagate error to goal node
       updateNode(goalId, {
@@ -161,14 +181,6 @@ function AppContent() {
     setApplyTacticCallback(handleApplyTactic);
     return () => setApplyTacticCallback(null);
   }, [handleApplyTactic]);
-
-  // Clear tactic error after a delay
-  useEffect(() => {
-    if (tacticError) {
-      const timer = setTimeout(() => setTacticError(null), 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [tacticError]);
 
   const handleExportScript = useCallback(() => {
     if (!selectedProof || !sessionId || !exampleSource) return;
@@ -237,32 +249,36 @@ function AppContent() {
     setExampleSource(newSource);
   }, [exampleSource, selectedProof, sessionId, getProofTreeForWorker, setExampleSource]);
 
-  return (
-    <div className="flex h-screen w-screen flex-col">
-      <header className="flex h-12 items-center border-b px-4 gap-4">
-        <h1 className="text-lg font-semibold">Pie Proof Editor</h1>
+  const openGoals = nodes.filter(
+    (n) => n.type === 'goal' && (n.data as { status?: string }).status !== 'completed',
+  ).length;
 
-        {/* Example dropdown */}
-        <div className="flex items-center gap-2">
-          <label htmlFor="example-select" className="text-sm text-muted-foreground">
-            Load Example:
-          </label>
+  return (
+    <div className="pe-app">
+      <header className="pe-topbar">
+        <div className="pe-brand">
+          <span className="pe-brand-pi">π</span>
+          <span className="pe-brand-name">Pie</span>
+          <span className="pe-brand-sub">· Proof Editor</span>
+        </div>
+
+        <div className="pe-sep" />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <label htmlFor="example-select" className="pe-tb-label">Example</label>
           <select
             id="example-select"
+            className="pe-select"
             value={selectedExample}
             onChange={(e) => selectExample(e.target.value)}
-            className="rounded border bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary h-8"
           >
             <option value="">-- Select --</option>
             {EXAMPLES.map((ex) => (
-              <option key={ex.id} value={ex.id}>
-                {ex.name}
-              </option>
+              <option key={ex.id} value={ex.id}>{ex.name}</option>
             ))}
           </select>
         </div>
 
-        {/* Proof Picker */}
         <ProofPicker
           claims={foundClaims}
           theorems={foundTheorems}
@@ -270,44 +286,107 @@ function AppContent() {
           onSelect={handleSelectProof}
         />
 
-        {/* Export Script Button */}
-        {selectedProof && isComplete && (
-          <button
-            onClick={handleExportScript}
-            className="rounded bg-green-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 ml-2"
-          >
-            Export Proof
-          </button>
-        )}
-
-        {/* Show tactic error in header */}
-        {(tacticError || error) && (
-          <div className="ml-auto rounded bg-red-100 px-2 py-1 text-sm text-red-700">
-            {tacticError || error}
+        {sessionId && (
+          <div className="pe-session-chip">
+            <span className="chip-dot" />
+            <span className="chip-muted">{isComplete ? 'proved' : 'proving'}</span>
+            <span className="chip-claim">{activeClaimName || '—'}</span>
           </div>
         )}
-      </header>
-      {/* Source code input panel (collapsible) */}
-      <SourceCodePanel />
-      {/* AI Settings panel (collapsible) */}
-      <AISettingsPanel />
-      <main className="flex flex-1 overflow-hidden">
-        {/* Tactic palette (left) */}
-        <TacticPalette />
-        {/* Main canvas area */}
-        <div className="flex-1">
-          <ProofCanvas />
+
+        <div className="pe-tb-right">
+          {selectedProof && isComplete && (
+            <button className="pe-btn primary" onClick={handleExportScript}>
+              Export proof
+            </button>
+          )}
+          <button
+            className="pe-btn"
+            onClick={() => setAiPanelOpen((open) => !open)}
+            aria-expanded={aiPanelOpen}
+          >
+            AI hints
+          </button>
         </div>
-        {/* Definitions panel (right sidebar) */}
-        <DefinitionsPanel
-          definitions={globalContext.definitions}
-          theorems={globalContext.theorems}
-          collapsed={definitionsPanelCollapsed}
-          onToggleCollapse={() => setDefinitionsPanelCollapsed(!definitionsPanelCollapsed)}
-        />
-        {/* Detail panel (rightmost) */}
-        <DetailPanel />
-      </main>
+      </header>
+
+      <div className={`pe-main${sourceCollapsed ? ' source-collapsed' : ''}`}>
+        <button
+          className="pe-source-stub"
+          onClick={() => setSourcePanelCollapsed(false)}
+          title="Expand source panel"
+          aria-label="Expand source panel"
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+            <path d="M5 3l3 4-3 4" />
+          </svg>
+        </button>
+
+        <section className="pe-source">
+          <SourceCodePanel onCollapse={() => setSourcePanelCollapsed(true)} />
+        </section>
+
+        <section className="pe-tactics">
+          <TacticPalette />
+        </section>
+
+        <section className="pe-canvas-wrap">
+          <div className="pe-canvas-head">
+            <div className="pe-breadcrumb">
+              <span>{activeClaimName || 'proof'}</span>
+              {sessionId && (
+                <>
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#aaa" strokeWidth="1.6">
+                    <path d="M3.5 2l3 3-3 3" />
+                  </svg>
+                  <span style={{ color: openGoals > 0 ? 'var(--pe-goal-current)' : 'var(--pe-ok)' }}>
+                    {openGoals > 0 ? `${openGoals} open goal${openGoals !== 1 ? 's' : ''}` : 'complete'}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+          <div style={{ flex: 1, minHeight: 0 }}>
+            <ProofCanvas />
+          </div>
+        </section>
+
+        <section className="pe-detail">
+          <DetailPanel
+            definitions={globalContext.definitions}
+            theorems={globalContext.theorems}
+          />
+        </section>
+      </div>
+
+      {aiPanelOpen && (
+        <>
+          <div
+            style={{ position: 'fixed', inset: 0, zIndex: 39 }}
+            onClick={() => setAiPanelOpen(false)}
+          />
+          <div className="pe-modal-overlay" style={{ pointerEvents: 'none' }}>
+            <div className="pe-modal-panel" style={{ pointerEvents: 'auto' }}>
+              <div className="pe-modal-head">
+                <h3>AI hints</h3>
+                <button
+                  className="pe-icon-btn"
+                  onClick={() => setAiPanelOpen(false)}
+                  aria-label="Close AI hints settings"
+                  style={{ border: 'none', background: 'none' }}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                    <path d="M2 2l8 8M10 2L2 10" />
+                  </svg>
+                </button>
+              </div>
+              <div className="pe-modal-body">
+                <AISettingsPanel inModal />
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

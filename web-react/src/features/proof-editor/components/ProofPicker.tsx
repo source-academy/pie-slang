@@ -17,11 +17,7 @@ export function ProofPicker({
     // Let's keep separate groups for clarity
 
     if (claims.length === 0 && theorems.length === 0) {
-        return (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <span>No proofs found</span>
-            </div>
-        );
+        return null;
     }
 
     return (

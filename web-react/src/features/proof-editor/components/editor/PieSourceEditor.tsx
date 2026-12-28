@@ -74,20 +74,40 @@ function registerPieLanguage(monaco: Monaco) {
     wordPattern: /[^\s()[\]"]+/g,
   });
 
-  monaco.editor.defineTheme('pie-dark', {
-    base: 'vs-dark',
+  // Colours follow the interface palette in globals.css (the --pe-* variables);
+  // Monaco themes cannot read CSS variables, so the values are repeated here.
+  monaco.editor.defineTheme('pie-light', {
+    base: 'vs',
     inherit: true,
     rules: [
-      { token: 'keyword', foreground: 'C586C0', fontStyle: 'bold' },
-      { token: 'type', foreground: '4EC9B0' },
-      { token: 'variable', foreground: '9CDCFE' },
-      { token: 'string', foreground: 'CE9178' },
-      { token: 'number', foreground: 'B5CEA8' },
-      { token: 'comment', foreground: '6A9955', fontStyle: 'italic' },
-      { token: 'identifier', foreground: 'D4D4D4' },
-      { token: 'delimiter', foreground: 'FFD700' },
+      { token: 'keyword', foreground: '4363C7', fontStyle: 'bold' },
+      { token: 'type', foreground: '0F8A5A' },
+      { token: 'variable', foreground: 'B4770F' },
+      { token: 'string', foreground: '6D4FC2' },
+      { token: 'number', foreground: 'B4770F' },
+      { token: 'comment', foreground: '9AA0A6', fontStyle: 'italic' },
+      { token: 'identifier', foreground: '111418' },
+      { token: 'delimiter', foreground: '9AA0A6' },
     ],
-    colors: {},
+    colors: {
+      'editor.background': '#FFFFFF',
+      'editor.foreground': '#111418',
+      'editor.lineHighlightBackground': '#F7F7F5',
+      'editor.lineHighlightBorder': '#00000000',
+      'editorLineNumber.foreground': '#C4C7CC',
+      'editorLineNumber.activeForeground': '#6B7280',
+      'editorCursor.foreground': '#111418',
+      'editor.selectionBackground': '#DCE6FA',
+      'editor.inactiveSelectionBackground': '#EDF1FB',
+      'editorIndentGuide.background1': '#EDECE6',
+      'editorBracketMatch.background': '#E7F5ED',
+      'editorBracketMatch.border': '#0F8A5A55',
+      'scrollbarSlider.background': '#11141814',
+      'scrollbarSlider.hoverBackground': '#11141826',
+      'editorWidget.background': '#FFFFFF',
+      'editorWidget.border': '#E7E5DF',
+      'editorSuggestWidget.selectedBackground': '#F2F2EE',
+    },
   });
 }
 
@@ -151,15 +171,17 @@ interface PieSourceEditorProps {
   onChange: (value: string) => void;
   readOnly?: boolean;
   height?: string;
-  /** Reports how many problems the last check found. */
-  onProblemCount?: (count: number) => void;
+  /** Reports what the last check found. */
+  onDiagnostics?: (diagnostics: WorkerDiagnostic[]) => void;
+  /** Receives a function that moves the cursor to a line. */
+  onRevealLine?: (reveal: (line: number, column: number) => void) => void;
 }
 
 /**
  * Monaco editor for Pie source: syntax highlighting, completions, and the
  * type checker's errors as markers while typing.
  */
-export function PieSourceEditor({ value, onChange, readOnly, height = '200px', onProblemCount }: PieSourceEditorProps) {
+export function PieSourceEditor({ value, onChange, readOnly, height = '200px', onDiagnostics, onRevealLine }: PieSourceEditorProps) {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const [isEditorReady, setIsEditorReady] = useState(false);
@@ -172,9 +194,14 @@ export function PieSourceEditor({ value, onChange, readOnly, height = '200px', o
   const handleMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
-    monaco.editor.setTheme('pie-dark');
+    monaco.editor.setTheme('pie-light');
+    onRevealLine?.((line, column) => {
+      editor.revealLineInCenter(line);
+      editor.setPosition({ lineNumber: line, column });
+      editor.focus();
+    });
     setIsEditorReady(true);
-  }, []);
+  }, [onRevealLine]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -203,11 +230,11 @@ export function PieSourceEditor({ value, onChange, readOnly, height = '200px', o
             endColumn: d.range.endColumn,
           })),
         );
-        onProblemCount?.(diagnostics.length);
+        onDiagnostics?.(diagnostics);
       } catch {
         if (!isCancelled) {
           monaco.editor.setModelMarkers(model, 'pie', []);
-          onProblemCount?.(0);
+          onDiagnostics?.([]);
         }
       }
     }, DIAGNOSTICS_DELAY_MS);
@@ -215,7 +242,7 @@ export function PieSourceEditor({ value, onChange, readOnly, height = '200px', o
       isCancelled = true;
       window.clearTimeout(handle);
     };
-  }, [value, isEditorReady, onProblemCount]);
+  }, [value, isEditorReady, onDiagnostics]);
 
   return (
     <Editor
@@ -227,8 +254,19 @@ export function PieSourceEditor({ value, onChange, readOnly, height = '200px', o
       onMount={handleMount}
       options={{
         minimap: { enabled: false },
+        bracketPairColorization: { enabled: false },
+        guides: { indentation: false },
+        overviewRulerLanes: 0,
+        overviewRulerBorder: false,
+        renderLineHighlight: 'line',
+        scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
         stickyScroll: { enabled: false },
-        fontSize: 13,
+        fontSize: 12.5,
+        fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+        padding: { top: 10 },
+        folding: false,
+        lineDecorationsWidth: 8,
+        lineNumbersMinChars: 3,
         lineNumbers: 'on',
         scrollBeyondLastLine: false,
         wordWrap: 'on',

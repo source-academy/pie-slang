@@ -21,11 +21,28 @@ export interface ExampleActions {
 
 export type ExampleStore = ExampleState & ExampleActions;
 
-// Initial state
+/** What the editor holds before the user picks an example or types. */
+export const SAMPLE_SOURCE = `; Define addition function
+(claim + (-> Nat Nat Nat))
+(define +
+  (lambda (n m)
+    (rec-Nat n
+      m
+      (lambda (n-1 +n-1)
+        (add1 +n-1)))))
+
+; Prove that n = n for all Nat
+(claim reflexivity
+  (Pi ((n Nat))
+    (= Nat n n)))
+`;
+
+// The sample is real state, not a display fallback: a finished proof is
+// written back into this source, which must then be what the editor shows.
 const initialState: ExampleState = {
   selectedExample: '',
-  exampleSource: undefined,
-  exampleClaim: undefined,
+  exampleSource: SAMPLE_SOURCE,
+  exampleClaim: 'reflexivity',
 };
 
 /**
@@ -45,11 +62,7 @@ export const useExampleStore = create<ExampleStore>()(
      */
     selectExample: (exampleId: string) => {
       if (!exampleId) {
-        set({
-          selectedExample: '',
-          exampleSource: undefined,
-          exampleClaim: undefined,
-        });
+        set(initialState);
         return;
       }
 

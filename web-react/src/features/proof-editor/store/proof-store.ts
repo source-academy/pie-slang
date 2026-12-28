@@ -291,7 +291,10 @@ export const useProofStore = create<ProofStore>()(
         claimName?: string,
         theorems?: GlobalEntry[],
       ) => {
-        const { nodes, edges } = convertProofTreeToReactFlow(proofTree);
+        const { nodes, edges } = convertProofTreeToReactFlow(
+          proofTree,
+          claimName ?? get().claimName ?? undefined,
+        );
         const { manualPositions } = get();
 
         // Preserve existing lemma nodes or create new ones from theorems

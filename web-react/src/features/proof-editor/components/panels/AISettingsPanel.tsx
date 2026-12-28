@@ -13,7 +13,12 @@ import { cn } from '@/shared/lib/utils';
  * - Health check indicator for Tactic LLM
  * - Status indicator for AI availability
  */
-export function AISettingsPanel() {
+interface AISettingsPanelProps {
+  /** Shown inside a dialog: no collapsible header, always open. */
+  inModal?: boolean;
+}
+
+export function AISettingsPanel({ inModal = false }: AISettingsPanelProps = {}) {
   const apiKey = useHintStore((s) => s.apiKey);
   const generalLlmProxyUrl = useHintStore((s) => s.generalLlmProxyUrl);
   const setApiKey = useHintStore((s) => s.setApiKey);
@@ -127,9 +132,8 @@ export function AISettingsPanel() {
   const hasLoraUrl = !!loraServerUrl;
 
   return (
-    <div className="border-b bg-card">
-      {/* Header - always visible */}
-      <div
+    <div className={inModal ? undefined : 'border-b bg-card'}>
+      {!inModal && <div
         className="flex cursor-pointer items-center justify-between px-4 py-2 hover:bg-muted/50"
         onClick={() => setIsExpanded(!isExpanded)}
       >
@@ -154,11 +158,10 @@ export function AISettingsPanel() {
           )}
         </div>
         <span className="text-lg">{isExpanded ? '▼' : '▶'}</span>
-      </div>
+      </div>}
 
-      {/* Collapsible content */}
-      {isExpanded && (
-        <div className="border-t px-4 pb-4 pt-3">
+      {(isExpanded || inModal) && (
+        <div className={inModal ? undefined : 'border-t px-4 pb-4 pt-3'}>
           <div className="mb-3">
             <p className="text-sm text-muted-foreground">
               Configure AI-powered hints. The Tactic LLM suggests tactics,

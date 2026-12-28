@@ -506,42 +506,13 @@ export const GoalNode = memo(function GoalNode({
         )}
       </div>
 
-      {/* Scope: Environment display with Global/Local partitions */}
-      {data.context.length > 0 && (
-        <div className="border-t border-gray-200 px-3 py-2">
-          <div className="mb-1.5 text-[10px] font-medium text-gray-400 tracking-wide">
-            SCOPE
-          </div>
-          <div className="space-y-0.5">
-            {/* Global bindings (definitions & theorems) */}
-            {globalEntries.length > 0 && (
-              <>
-                <div className="flex items-center gap-1 mb-0.5">
-                  <span className="text-[8px] font-semibold text-purple-400 tracking-widest">GLOBAL</span>
-                  <span className="text-[8px] text-gray-300">({globalEntries.length})</span>
-                </div>
-                {globalEntries.map((entry) => (
-                  <ScopeBinding key={entry.id} entry={entry} isNew={false} goalId={id} isSelected={selectedNodeId === `${id}-ctx-${entry.id}`} />
-                ))}
-              </>
-            )}
-            {/* Separator between global and local */}
-            {globalEntries.length > 0 && localEntries.length > 0 && (
-              <div className="border-t border-dashed border-blue-200 my-1" />
-            )}
-            {/* Local bindings (proof-introduced variables) */}
-            {localEntries.length > 0 && (
-              <>
-                <div className="flex items-center gap-1 mb-0.5">
-                  <span className="text-[8px] font-semibold text-blue-400 tracking-widest">LOCAL</span>
-                  <span className="text-[8px] text-gray-300">({localEntries.length})</span>
-                </div>
-                {localEntries.map((entry) => (
-                  <ScopeBinding key={entry.id} entry={entry} isNew={!!entry.isNew} goalId={id} isSelected={selectedNodeId === `${id}-ctx-${entry.id}`} />
-                ))}
-              </>
-            )}
-          </div>
+      {/* Hypotheses: what this goal may use beyond the source's definitions,
+          which are the same for every goal and live in the Library. */}
+      {localEntries.length > 0 && (
+        <div className="border-t border-gray-200 px-3 py-2 space-y-0.5">
+          {localEntries.map((entry) => (
+            <ScopeBinding key={entry.id} entry={entry} isNew={!!entry.isNew} goalId={id} isSelected={selectedNodeId === `${id}-ctx-${entry.id}`} />
+          ))}
         </div>
       )}
 

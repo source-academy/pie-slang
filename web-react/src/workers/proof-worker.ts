@@ -338,7 +338,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
       return { success: true, results };
     } catch (e) {
       results.push("FAILED: " + String(e));
-      return { success: false, results, error: String(e) };
+      return { success: false, results, error: e instanceof Error ? e.message : String(e) };
     }
   },
 
@@ -1016,7 +1016,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
           isComplete: false,
           currentGoalId: null,
         },
-        error: String(error),
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   },
