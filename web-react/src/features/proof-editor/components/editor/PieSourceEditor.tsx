@@ -227,6 +227,7 @@ export function PieSourceEditor({ value, onChange, readOnly, height = '200px', o
       onMount={handleMount}
       options={{
         minimap: { enabled: false },
+        stickyScroll: { enabled: false },
         fontSize: 13,
         lineNumbers: 'on',
         scrollBeyondLastLine: false,

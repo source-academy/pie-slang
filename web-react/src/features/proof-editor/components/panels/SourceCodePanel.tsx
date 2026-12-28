@@ -114,7 +114,7 @@ export function SourceCodePanel() {
               <label className="mb-1 block text-sm font-medium text-muted-foreground">
                 Pie Source Code
               </label>
-              <div className="overflow-hidden rounded-md border">
+              <div className="nokey overflow-hidden rounded-md border">
                 <PieSourceEditor
                   value={sourceCode}
                   onChange={setExampleSource}

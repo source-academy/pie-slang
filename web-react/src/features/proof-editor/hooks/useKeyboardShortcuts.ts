@@ -18,6 +18,12 @@ export function useKeyboardShortcuts() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Text fields and the source editor keep their own undo history.
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="true"], .monaco-editor')) {
+        return;
+      }
+
       // Check for Ctrl+Z or Cmd+Z (undo)
       if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
         e.preventDefault();
