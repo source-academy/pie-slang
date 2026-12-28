@@ -3,7 +3,7 @@ import * as N from "../types/neutral";
 import { HigherOrderClosure } from '../types/utils';
 import { natEqual } from './utils';
 
-//TODO: add else cases and throw errors
+//TODO(#242): add else cases and throw errors
 
 /*
   ### Evaluator ###

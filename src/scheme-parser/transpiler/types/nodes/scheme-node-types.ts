@@ -66,7 +66,7 @@ export namespace Atomic {
 
   /**
    * A node that represents a Scheme number.
-   * TODO: Support the Scheme number tower.
+   * TODO(#243): Support the Scheme number tower.
    */
   export class NumericLiteral implements Literal {
     location: Location;
@@ -130,7 +130,7 @@ export namespace Atomic {
 
   /**
    * A node representing a Scheme lambda expression.
-   * TODO: Support rest arguments.
+   * TODO(#243): Support rest arguments.
    */
   export class Lambda implements Expression {
     location: Location;

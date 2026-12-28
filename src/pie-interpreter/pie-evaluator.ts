@@ -1,28 +1,19 @@
-import { BasicEvaluator } from "conductor/dist/conductor/runner";
-import { IRunnerPlugin } from "conductor/dist/conductor/runner/types";
+import { ConductorError } from "@sourceacademy/conductor/common";
+import { BasicEvaluator } from "@sourceacademy/conductor/runner";
 import { evaluatePie } from "./main";
 
+// The returned text is the chunk's result; an error is sent on its own channel, because the runner
+// does not report an exception that a chunk throws.
 export class PieEvaluator extends BasicEvaluator {
-  private executionCount: number;
-
-  constructor(conductor: IRunnerPlugin) {
-    super(conductor);
-    this.executionCount = 0;
-  }
-
-  async evaluateChunk(chunk: string): Promise<void> {
-    this.executionCount++;
+  async evaluateChunk(chunk: string): Promise<string | undefined> {
     try {
       const result = evaluatePie(chunk);
-      this.conductor.sendOutput(`Result of expression: execution ${result}`);
+      return result === "" ? undefined : result;
     } catch (error) {
-      // Handle errors and send them to the REPL
-      if (error instanceof Error) {
-        this.conductor.sendOutput(`Error: ${error.message}`);
-      } else {
-        this.conductor.sendOutput(`Error: ${String(error)}`);
-      }
+      this.conductor.sendError(
+        new ConductorError(error instanceof Error ? error.message : String(error)),
+      );
+      return undefined;
     }
-
   }
 }

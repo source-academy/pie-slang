@@ -12,7 +12,7 @@ type GoalId = string;
 // A term builder takes the terms from child goals and produces the term for this goal
 export type TermBuilder = (childTerms: Core[]) => Core;
 
-//TODO: Add location
+//TODO(#242): Add location
 export class Goal {
   constructor(
     public id: GoalId,

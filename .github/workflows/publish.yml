@@ -6,16 +6,20 @@ on:
     types: [published]
   workflow_dispatch:
 
+# This workflow does not write with the built-in token (see the pull request that added this); read is enough.
+permissions:
+  contents: read
+
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version-file: .node-version
           registry-url: 'https://registry.npmjs.org'
       
       - name: Install dependencies with yarn
