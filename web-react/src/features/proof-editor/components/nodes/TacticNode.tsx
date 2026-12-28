@@ -137,10 +137,11 @@ export const TacticNode = memo(function TacticNode({
         />
       )}
 
-      {/* Inline parameter input for exact tactic */}
-      {showInlineInput && data.tacticType === "exact" && (
-        <ExactParamInput
+      {/* Inline parameter input for every tactic that takes an expression */}
+      {showInlineInput && TACTIC_REQUIREMENTS[data.tacticType]?.expression && (
+        <ExpressionParamInput
           nodeId={id}
+          tacticType={data.tacticType}
           currentExpr={data.parameters.expression}
           connectedGoalId={data.connectedGoalId}
         />
@@ -265,15 +266,25 @@ function IntroParamInput({
   );
 }
 
+const EXPRESSION_PLACEHOLDERS: Partial<Record<TacticType, string>> = {
+  exists: "witness",
+  apply: "function or lemma",
+  trans: "middle term",
+  cong: "proof function",
+  rewrite: "equality proof",
+};
+
 /**
- * Inline parameter input for exact tactic
+ * Inline parameter input for a tactic that takes an expression
  */
-function ExactParamInput({
+function ExpressionParamInput({
   nodeId,
+  tacticType,
   currentExpr,
   connectedGoalId,
 }: {
   nodeId: string;
+  tacticType: TacticType;
   currentExpr?: string;
   connectedGoalId?: string;
 }) {
@@ -292,11 +303,10 @@ function ExactParamInput({
 
       // If already connected to a goal, trigger application
       if (connectedGoalId) {
-        console.log("[TacticNode] Params set and connected, applying exact");
-        await triggerApplyTactic(connectedGoalId, "exact", params, nodeId);
+        await triggerApplyTactic(connectedGoalId, tacticType, params, nodeId);
       }
     }
-  }, [nodeId, value, updateNode, connectedGoalId]);
+  }, [nodeId, tacticType, value, updateNode, connectedGoalId]);
 
   return (
     <div className="mt-1 nodrag">
@@ -310,7 +320,7 @@ function ExactParamInput({
             handleSubmit();
           }
         }}
-        placeholder="expression"
+        placeholder={EXPRESSION_PLACEHOLDERS[tacticType] ?? "expression"}
         className="w-full rounded border border-gray-300 px-1.5 py-0.5 text-xs font-mono focus:border-blue-400 focus:outline-none"
         autoFocus
       />

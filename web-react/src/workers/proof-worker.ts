@@ -75,8 +75,12 @@ interface LoraPrediction {
   validated: boolean;
 }
 
-/** How long to wait for the LoRA server before falling back. */
-const LORA_REQUEST_TIMEOUT_MS = 15_000;
+/**
+ * How long to wait for /predict before falling back. The public build sends
+ * /predict to the proxy Worker, which waits for a cold Runpod endpoint to load
+ * the model, so the cap matches the one for polling Runpod directly.
+ */
+const LORA_REQUEST_TIMEOUT_MS = 180_000;
 
 
 // ============================================
@@ -126,6 +130,17 @@ function buildProofTree(rawData: any): ProofTree {
 }
 
 /** Create an empty proof tree for error responses. */
+/** Names in a proof script of the tactics that applyTactic builds through the script parser. */
+const SCRIPT_TACTIC_NAMES: Partial<Record<TacticType, string>> = {
+  symm: "symm",
+  apply: "apply",
+  trans: "trans",
+  cong: "cong",
+  rewrite: "rewrite",
+  elimEqual: "elim-Equal",
+  elimVec: "elim-Vec",
+};
+
 function emptyProofTree(): ProofTree {
   return {
     root: {
@@ -807,6 +822,39 @@ const proofWorkerAPI: ProofWorkerAPI = {
           tactic = new tactics.EliminateAbsurdTactic(loc, params.variableName);
           break;
 
+        case "symm":
+        case "apply":
+        case "trans":
+        case "cong":
+        case "rewrite":
+        case "elimEqual":
+        case "elimVec": {
+          // These take the same arguments as in a proof script, so the script parser builds them.
+          const scriptName = SCRIPT_TACTIC_NAMES[tacticType];
+          const args = [params.variableName, params.expression]
+            .filter((arg): arg is string => !!arg && arg.trim() !== "")
+            .join(" ");
+          const requirement = TACTIC_REQUIREMENTS[tacticType];
+          if ((requirement.variableName && !params.variableName) || (requirement.expression && !params.expression)) {
+            return {
+              success: false,
+              proofTree: this.getProofTree(sessionId) || emptyProofTree(),
+              error: `${scriptName} tactic requires ${requirement.expression ? "an expression" : "a target variable name"}`,
+            };
+          }
+          try {
+            const { schemeParse } = await import("@pie/parser/parser");
+            tactic = Parser.parseToTactics(schemeParse(`(${scriptName} ${args})`)[0]);
+          } catch (e) {
+            return {
+              success: false,
+              proofTree: this.getProofTree(sessionId) || emptyProofTree(),
+              error: `Could not read the arguments of ${scriptName}: ${e instanceof Error ? e.message : String(e)}`,
+            };
+          }
+          break;
+        }
+
         default:
           return {
             success: false,
@@ -1106,7 +1154,7 @@ async function fetchRunpodPrediction(
     await syncResp.json();
 
   // Poll for completion if the job did not finish within runsync's window.
-  const deadlineMs = Date.now() + 180_000; // 3 min cap covers a cold 7B reload
+  const deadlineMs = Date.now() + LORA_REQUEST_TIMEOUT_MS; // covers a cold 7B reload
   while (job.status !== "COMPLETED") {
     if (job.status === "FAILED" || job.status === "CANCELLED" || job.status === "TIMED_OUT") {
       return null;
