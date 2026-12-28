@@ -3,8 +3,6 @@ import * as N from "../types/neutral";
 import { HigherOrderClosure } from '../types/utils';
 import { natEqual } from './utils';
 
-//TODO(#242): add else cases and throw errors
-
 /*
   ### Evaluator ###
 
@@ -731,8 +729,8 @@ export function doIndVec(len: V.Value, vec: V.Value, motive: V.Value, base: V.Va
         ),
         new N.Norm(
           doApp(
-            doApp(motive, new V.Nat()),
-            new V.VecNil
+            doApp(motive, new V.Zero()),
+            new V.VecNil()
           ),
           base),
         new N.Norm(

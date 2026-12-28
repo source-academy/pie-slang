@@ -971,8 +971,10 @@ export class SpiltTactic extends Tactic {
 
     const pairType = currentGoal.type.now() as V.Sigma;
     const carType = pairType.carType.now();
+    // Until the car is proven, the cdr goal is stated about a variable that stands for it.
+    // The name is fresh, so no hypothesis in the context can be used about it.
     const cdrType = pairType.cdrType.valOfClosure(
-      pairType
+      new Neutral(carType, new Variable(fresh(currentGoal.context, pairType.carName)))
     );
 
     // Set term builder: combine car and cdr into cons
@@ -980,26 +982,33 @@ export class SpiltTactic extends Tactic {
       return new C.Cons(childTerms[0], childTerms[1]);
     };
 
-    state.addGoal(
-      [
-        new GoalNode(
-          new Goal(
-            state.generateGoalId(),
-            carType,
-            currentGoal.context,
-            currentGoal.renaming
-          )
-        ),
-        new GoalNode(
-          new Goal(
-            state.generateGoalId(),
-            cdrType,
-            currentGoal.context,
-            currentGoal.renaming
-          )
-        )
-      ]
-    )
+    const carGoalNode = new GoalNode(
+      new Goal(
+        state.generateGoalId(),
+        carType,
+        currentGoal.context,
+        currentGoal.renaming
+      )
+    );
+    const cdrGoalNode = new GoalNode(
+      new Goal(
+        state.generateGoalId(),
+        cdrType,
+        currentGoal.context,
+        currentGoal.renaming
+      )
+    );
+
+    state.currentGoal.refreshChildGoals = (parent) => {
+      const cdrNode = parent.children[1];
+      if (!cdrNode || cdrNode.isComplete || cdrNode.children.length > 0) return;
+      const carTerm = parent.children[0]?.extractTerm();
+      if (!carTerm) return;
+      const carValue = carTerm.valOf(contextToEnvironment(currentGoal.context));
+      cdrNode.goal.type = pairType.cdrType.valOfClosure(carValue);
+    };
+
+    state.addGoal([carGoalNode, cdrGoalNode])
     return new go(state);
   }
 }

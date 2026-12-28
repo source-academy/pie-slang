@@ -115,6 +115,8 @@ export class GoalNode {
   public childFocusIndex: number = -1;
   public appliedTactic?: AppliedTactic;  // Tactic that was applied to create children
   public completedBy?: AppliedTactic;    // Tactic that directly solved this goal (for leaf nodes)
+  // Recomputes child goals whose type depends on the term of an earlier child (the cdr goal of a dependent pair).
+  public refreshChildGoals?: (parent: GoalNode) => void;
   // Term builder: takes child terms and produces the term for this node
   public termBuilder?: TermBuilder;
 
@@ -310,6 +312,7 @@ export class ProofState {
       }
     } else {
       curParent.childFocusIndex += 1;
+      curParent.refreshChildGoals?.(curParent);
       return curParent.children[curParent.childFocusIndex];
     }
   }
@@ -363,6 +366,7 @@ export class ProofState {
   setCurrentGoalById(goalId: string): boolean {
     const found = this.findGoalById(this.goalTree, goalId);
     if (found) {
+      found.parent?.refreshChildGoals?.(found.parent);
       this.currentGoal = found;
       return true;
     }

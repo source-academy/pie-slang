@@ -28,9 +28,8 @@ import {
 } from 'vscode-languageserver-textdocument';
 
 import { pieDeclarationParser, Declaration, Claim, Definition, DefineTactically, schemeParse } from '../../../pie-interpreter/parser/parser';
-import { Context, initCtx, addClaimToContext, addDefineToContext } from '../../../pie-interpreter/utils/context';
+import { Context, initCtx, addClaimToContext, addDefineToContext, addDefineTacticallyToContext, TacticalResult } from '../../../pie-interpreter/utils/context';
 import { go, stop } from '../../../pie-interpreter/types/utils';
-import { ProofManager } from '../../../pie-interpreter/tactics/proof-manager';
 
 
 // Interface for type checking results
@@ -814,45 +813,22 @@ function processDefineDeclaration(define: Definition, context: Context, diagnost
 // Process define-tactically declarations
 function processDefineTacticallyDeclaration(defineTactically: DefineTactically, context: Context, diagnostics: Diagnostic[]): Context {
     try {
-        const proofManager = new ProofManager();
-
-        // Start the proof
-        const startResult = proofManager.startProof(defineTactically.name, context, defineTactically.location);
-        if (startResult instanceof stop) {
-            const diagnostic: Diagnostic = {
+        const result = addDefineTacticallyToContext(
+            context,
+            defineTactically.name,
+            defineTactically.location,
+            defineTactically.tactics
+        );
+        if (result instanceof stop) {
+            diagnostics.push({
                 severity: DiagnosticSeverity.Error,
-                range: {
-                    start: { line: startResult.where.syntax.start.line, character: startResult.where.syntax.start.column },
-                    end: { line: startResult.where.syntax.end.line, character: startResult.where.syntax.end.column }
-                },
-                message: `${startResult.message}`,
+                range: locationToRange(result.where),
+                message: `Tactic error: ${result.message}`,
                 source: 'Pie Language Server'
-            };
-            diagnostics.push(diagnostic);
+            });
             return context;
         }
-
-        // Apply each tactic
-        for (const tactic of defineTactically.tactics) {
-            const tacticResult = proofManager.applyTactic(tactic);
-            if (tacticResult instanceof stop) {
-                const diagnostic: Diagnostic = {
-                    severity: DiagnosticSeverity.Error,
-                    range: {
-                        start: { line: tacticResult.where.syntax.start.line, character: tacticResult.where.syntax.start.column },
-                        end: { line: tacticResult.where.syntax.end.line, character: tacticResult.where.syntax.end.column }
-                    },
-                    message: `Tactic error: ${tacticResult.message}`,
-                    source: 'Pie Language Server'
-                };
-                diagnostics.push(diagnostic);
-                return context;
-            }
-        }
-
-
-        // TODO(#241): Update this when ProofManager provides context access
-        return context;
+        return (result as go<TacticalResult>).result.context;
     } catch (error) {
         const range = locationToRange(defineTactically.location);
         const diagnostic: Diagnostic = {
