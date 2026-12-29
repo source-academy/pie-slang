@@ -1,7 +1,7 @@
 import * as Comlink from "comlink";
 import type { Remote } from "comlink";
 import type { ProofWorkerAPI } from "@/workers/proof-worker";
-import type { DiagnosticsWorkerAPI } from "@/workers/diagnostics-worker";
+import type { DiagnosticsWorkerAPI } from "@/workers/diagnostics";
 import ProofWorkerConstructor from "@/workers/proof-worker.ts?worker";
 import DiagnosticsWorkerConstructor from "@/workers/diagnostics-worker.ts?worker";
 import TestWorkerConstructor from "@/workers/test-worker.ts?worker";

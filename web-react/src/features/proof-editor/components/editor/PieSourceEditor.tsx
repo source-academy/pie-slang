@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Editor, { type OnMount, type BeforeMount, type Monaco } from '@monaco-editor/react';
 import { diagnosticsWorker } from '@/shared/lib/worker-client';
-import type { Diagnostic as WorkerDiagnostic } from '@/workers/diagnostics-worker';
+import type { Diagnostic as WorkerDiagnostic } from '@/workers/diagnostics';
 
 // ============================================
 // Pie language registration helpers

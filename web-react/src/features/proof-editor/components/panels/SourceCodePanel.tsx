@@ -5,7 +5,7 @@ import { useExampleStore } from '../../store/example-store';
 import { missingPrelude, withPrelude } from '../../data/prelude';
 import { PieSourceEditor } from '../editor/PieSourceEditor';
 import { ProofPicker } from '../ProofPicker';
-import type { Diagnostic } from '@/workers/diagnostics-worker';
+import type { Diagnostic } from '@/workers/diagnostics';
 import type { GlobalEntry } from '@pie/protocol';
 
 interface SourceCodePanelProps {

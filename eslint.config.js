@@ -43,6 +43,8 @@ export default [
   // Frontend-specific rules: prevent importing interpreter internals
   {
     files: ['web-react/src/**/*.{ts,tsx}'],
+    // The workers run the interpreter, so they are the one place that may import it.
+    ignores: ['web-react/src/workers/**'],
     rules: {
       'no-restricted-imports': ['error',
         {
@@ -57,6 +59,6 @@ export default [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', '*.config.js'],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/*.config.js'],
   },
 ];
