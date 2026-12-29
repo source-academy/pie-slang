@@ -153,6 +153,37 @@ describe("convertProofTreeToReactFlow", () => {
   });
 });
 
+describe("hypotheses", () => {
+  it("keeps a hypothesis one in the goals below the one that introduced it", () => {
+    const plus = { name: "+", type: "(-> Nat Nat Nat)" };
+    const [root, first, second] = [makeGoal("g0"), makeGoal("g1"), makeGoal("g2")];
+    root.context = [plus];
+    first.context = [plus, { name: "n", type: "Nat", introducedBy: "intro n" }];
+    second.context = [plus, { name: "n", type: "Nat" }, { name: "m", type: "Nat", introducedBy: "intro m" }];
+    const tree: ProofTree = {
+      root: {
+        goal: root,
+        appliedTactic: appliedTactic("intro", "intro n"),
+        children: [{
+          goal: first,
+          appliedTactic: appliedTactic("intro", "intro m"),
+          children: [{ goal: second, children: [] }],
+        }],
+      },
+      isComplete: false,
+      currentGoalId: "g2",
+    };
+
+    const goal = convertProofTreeToReactFlow(tree).nodes.find((n): n is GoalNode => n.id === "g2")!;
+
+    expect(goal.data.context.map((e) => [e.name, e.origin, e.isNew])).toEqual([
+      ["+", "definition", false],
+      ["n", "free", false],
+      ["m", "free", true],
+    ]);
+  });
+});
+
 describe("layout", () => {
   const leaf = (id: string, tactic?: string): ProtoGoalNode => ({
     goal: makeGoal(id, !!tactic),

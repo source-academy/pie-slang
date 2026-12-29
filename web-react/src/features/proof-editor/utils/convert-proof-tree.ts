@@ -52,6 +52,27 @@ export function tacticWidth(tactic: AppliedTactic): number {
   return clamp(tactic.displayString.length * CHAR_WIDTH + 28, 80, 260);
 }
 
+/**
+ * The tree with each hypothesis marked in every goal below the one that introduced it. The
+ * interpreter marks it only there, so further down it would look like a definition of the source.
+ */
+function withInheritedHypotheses(
+  node: ProtoGoalNode,
+  inherited: Map<string, string> = new Map(),
+): ProtoGoalNode {
+  const introducedBy = new Map(inherited);
+  const context = node.goal.context.map((entry) => {
+    const tactic = entry.introducedBy ?? inherited.get(entry.name);
+    if (tactic) introducedBy.set(entry.name, tactic);
+    return { ...entry, introducedBy: tactic };
+  });
+  return {
+    ...node,
+    goal: { ...node.goal, context },
+    children: node.children.map((child) => withInheritedHypotheses(child, introducedBy)),
+  };
+}
+
 interface ConversionResult {
   nodes: ProofNode[];
   edges: ProofEdge[];
@@ -72,12 +93,14 @@ export function convertProofTreeToReactFlow(
   const nodes: ProofNode[] = [];
   const edges: ProofEdge[] = [];
 
+  const root = withInheritedHypotheses(proofTree.root);
+
   // Calculate positions using tree layout
-  const positions = calculateTreeLayout(proofTree.root);
+  const positions = calculateTreeLayout(root);
 
   // Traverse the tree and create nodes/edges
   traverseTree(
-    proofTree.root,
+    root,
     nodes,
     edges,
     positions,

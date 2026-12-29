@@ -584,7 +584,8 @@ export function ProofCanvas({ emptyMessage }: { emptyMessage: string }) {
             )}
           </div>
         </Panel>
-        {nodes.length > 8 && <MiniMap
+        {/* The overview would cover the form of a goal in its corner. */}
+        {nodes.length > 8 && !pendingGoalId && <MiniMap
           nodeColor={miniMapColor}
           pannable
           ariaLabel="Overview of the proof"
