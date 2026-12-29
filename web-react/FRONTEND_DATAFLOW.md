@@ -74,30 +74,31 @@ startSession(sourceCode, claimName)
 
 The pure function `convertProofTreeToReactFlow(proofTree)` transforms the protocol's `ProofTree` into React Flow nodes and edges:
 
-1. **Calculate tree layout** — dagre assigns a position to each node from its estimated size. A position is the node's top centre, so a node that renders wider than estimated stays aligned with its parent
+1. **Calculate tree layout** — each goal is centred above its subtree, and subgoals go from left to right in the order of the script. Goals are given the width the layout computed; heights are estimated. A position is the node's top centre
 2. **Traverse tree** — For each `GoalNode`:
-   - Create a `GoalNode` (React Flow node) with status derived from `AppliedTactic.tacticType`
+   - Create a `GoalNode` (React Flow node) with its status
    - If `appliedTactic` exists → create `TacticNode` + edges to children
    - If `completedBy` exists → create completing `TacticNode`
 3. **Merge with existing state** — Preserve manual positions, lemma nodes, custom edges
-4. **Auto-collapse** — Collapse the subtrees this step completed
+4. **Auto-collapse** — Collapse the subtrees this step completed, unless it finished the proof
 
 ## Stage 6: React Flow Rendering
 
 React Flow renders four custom node types:
-- **GoalNode** — Shows goal type, context variables, status badge (pending/in-progress/completed/todo)
-- **TacticNode** — Shows tactic type and display name, delete button
-- **GhostTacticNode** — Semi-transparent hint preview, clickable to apply
+- **GoalNode** — Shows goal type, context variables, status: open, current, in progress (a tactic reduced it to subgoals), proved, todo
+- **TacticNode** — Shows the tactic as a script writes it
+- **GhostTacticNode** — A hint, with an Accept button
 - **LemmaNode** — Definition or theorem dragged from the library
 
 Edges connect goals → tactics → subgoals in a tree layout.
 
 ## Stage 7: Drag & Drop Tactic
 
-1. User drags tactic from `TacticPalette`
-2. User drops on a `GoalNode`
-3. If tactic needs parameters → show parameter dialog
-4. Call `triggerApplyTactic(goalId, tacticType, params)`
+1. User drags a tactic from `TacticPalette` onto an open `GoalNode`, or clicks it to use the selected or current goal
+2. `applyTacticToGoal` applies it, or sets `pendingTactic` in ui-store if it needs an argument; the goal then shows `TacticForm`
+3. `TacticForm` calls `triggerApplyTactic(goalId, tacticType, params)`, and stays open if the tactic is rejected
+
+A theorem from the library goes the same way through `applyTheoremToGoal`, as `exact`.
 
 ## Stage 8: triggerApplyTactic Callback
 
@@ -138,7 +139,7 @@ User clicks "Hint" on a GoalNode
          → Pattern match on goal type → suggest tactic category/type
   → Returns HintResponse { level, tacticType?, parameters?, explanation, source }
   → hint-store creates ghost tactic node on canvas (badge names the source, e.g. "General LLM" or "Rule")
-  → User clicks ghost node → triggers applyTactic
+  → User clicks Accept → triggers applyTactic
 ```
 
 Progressive levels: category → tactic → full (with params)
@@ -146,7 +147,7 @@ Progressive levels: category → tactic → full (with params)
 ## Stage 10b: Goal Translation
 
 ```
-User clicks translate button (globe icon) on a GoalNode
+User clicks the translate button on a GoalNode
   → fetchGoalDescription(goalId, goal, llm)
   → describeGoalBrowser(...) → General LLM (DeepSeek), directly or through the proxy
   → goal-description-store.setDescription(nodeId, text)
@@ -172,7 +173,7 @@ generateProofScript(proofTree, claimName)
   → Uses AppliedTactic.displayString for tactic text
 ```
 
-Available via `useGeneratedProofScript()` selector on proof-store. When a proof is finished, and on **Export proof**, `insertProofScript` puts the script after its claim in the source, in place of an earlier proof.
+Available via `useGeneratedProofScript()` selector on proof-store. When a proof is finished, `insertProofScript` puts the script after its claim in the source, in place of an earlier proof.
 
 ---
 
