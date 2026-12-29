@@ -37,4 +37,14 @@ describe('parameters of a hint built from a predicted tactic', () => {
     const hint = await explain('exact (same 0)');
     expect(hint.parameters).toEqual({ expression: '(same 0)' });
   });
+
+  it.each([
+    ['exists 3 x', { expression: '3', variableName: 'x' }],
+    ['exists (add1 2)', { expression: '(add1 2)' }],
+    ['elim-List xs (lambda (l) Nat)', { variableName: 'xs', expression: '(lambda (l) Nat)' }],
+    ['elim-Vec v (lambda (k es) Nat) n', { variableName: 'v', expression: '(lambda (k es) Nat) n' }],
+    ['cong p (the (-> Nat Nat) f)', { expression: 'p (the (-> Nat Nat) f)' }],
+  ])('splits the arguments of %s', async (tactic, parameters) => {
+    expect((await explain(tactic)).parameters).toEqual(parameters);
+  });
 });

@@ -432,9 +432,6 @@ export function generateRuleBasedHint(
     goalType.startsWith("(Σ") || goalType.startsWith("(Sigma");
   const isPairType = goalType.startsWith("(Pair");
   const isEitherType = goalType.startsWith("(Either");
-  // Note: isNatType and isEqualType are available for future use
-  // const _isNatType = goalType === 'Nat' || goalType.includes('Nat');
-  // const _isEqualType = goalType.startsWith('(=') || goalType.startsWith('(Equal');
 
   // Check context for useful variables
   const hasNatInContext = context.some(
@@ -687,9 +684,6 @@ export function getNextHintLevel(current: HintLevel): HintLevel {
 // ============================================
 
 /**
- * Request for explaining a LoRA-predicted tactic at a specific level.
- */
-/**
  * Map LoRA output tactic names (kebab-case) to protocol TacticType (camelCase).
  * LoRA outputs e.g. "elim-Nat" but the protocol uses "elimNat".
  */
@@ -719,15 +713,39 @@ function toProtocolTacticType(head: string): string {
   return TACTIC_NAME_TO_PROTOCOL[head] || head;
 }
 
-/** Put a predicted tactic's argument under the parameter the protocol expects for that tactic. */
+/** Split an argument string at top-level whitespace, keeping parenthesized forms whole. */
+function splitArguments(tacticArgs: string): string[] {
+  const args: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const char of tacticArgs) {
+    if (char === "(") depth++;
+    if (char === ")") depth--;
+    if (depth === 0 && /\s/.test(char)) {
+      if (current) args.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  if (current) args.push(current);
+  return args;
+}
+
+/** Put a predicted tactic's arguments under the parameters the protocol expects for that tactic. */
 function hintParameters(protocolType: string, tacticArgs: string): Record<string, string> | undefined {
   const requirement = (TACTIC_REQUIREMENTS as Record<string, { variableName?: boolean; expression?: boolean }>)[protocolType];
   if (!requirement) return undefined;
+  const [first, ...rest] = splitArguments(tacticArgs);
+  if (protocolType === "exists") {
+    return rest.length > 0 ? { expression: first, variableName: rest[0] } : { expression: first };
+  }
   if (requirement.expression !== undefined) return { expression: tacticArgs };
-  if (requirement.variableName !== undefined) return { variableName: tacticArgs };
-  return undefined;
+  if (requirement.variableName === undefined) return undefined;
+  return rest.length > 0 ? { variableName: first, expression: rest.join(" ") } : { variableName: first };
 }
 
+/** Request for explaining a LoRA-predicted tactic at a specific level. */
 export interface ExplainTacticRequest {
   /** The full tactic string predicted by LoRA (e.g. "elim-Nat n") */
   predictedTactic: string;
