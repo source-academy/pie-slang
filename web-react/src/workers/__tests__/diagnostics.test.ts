@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { diagnosticsWorkerAPI } from "../diagnostics";
+import { Parser, schemeParse } from "@pie/parser/parser";
+import { diagnosticsWorkerAPI, TACTIC_NAMES } from "../diagnostics";
 
 const { checkSource, getCompletions } = diagnosticsWorkerAPI;
 
@@ -60,4 +61,13 @@ describe("getCompletions", () => {
     const labels = (await getCompletions("", 1, 1)).map((item) => item.label);
     expect(labels).toEqual(expect.arrayContaining(["split-Pair", "go-Left", "go-Right", "rewrite"]));
   });
+
+  it.each(TACTIC_NAMES.map(({ label, insertText = label }) => [label, insertText]))(
+    "inserts a tactic the parser accepts: %s",
+    (_label, insertText) => {
+      // An editor snippet writes its placeholders as ${1:name}.
+      const inserted = insertText.replace(/\$\{\d+:tactic\d*\}/g, "(intro x)").replace(/\$\{\d+:([^}]+)\}/g, "$1");
+      expect(() => Parser.parseToTactics(schemeParse(inserted)[0])).not.toThrow();
+    },
+  );
 });

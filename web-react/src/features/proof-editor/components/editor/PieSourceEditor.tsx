@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Editor, { type OnMount, type BeforeMount, type Monaco } from '@monaco-editor/react';
 import { diagnosticsWorker } from '@/shared/lib/worker-client';
 import type { Diagnostic as WorkerDiagnostic } from '@/workers/diagnostics';
+import { PIE_MONARCH } from './pie-language';
 
 // ============================================
 // Pie language registration helpers
@@ -18,39 +19,7 @@ function registerPieLanguage(monaco: Monaco) {
 
   monaco.languages.register({ id: 'pie' });
 
-  monaco.languages.setMonarchTokensProvider('pie', {
-    tokenizer: {
-      root: [
-        // Line comments
-        [/;.*$/, 'comment'],
-        // Strings
-        [/"([^"\\]|\\.)*$/, 'string.invalid'],
-        [/"/, 'string', '@string'],
-        // Numbers
-        [/\d+/, 'number'],
-        // Keywords
-        [
-          /\b(claim|define|define-tactically|lambda|Pi|Sigma|the|rec-Nat|ind-Nat|ind-List|ind-Vec|ind-Either|ind-Absurd|replace|symm|cong|trans)\b/,
-          'keyword',
-        ],
-        // Types
-        [/\b(Nat|Atom|Trivial|Absurd|U|Pair|Either|List|Vec|->)\b/, 'type'],
-        // Constructors / special values
-        [/\b(zero|add1|same|sole|nil|vecnil|cons|car|cdr|left|right)\b/, 'variable'],
-        // Tactics
-        [/\b(intro|exact|split|exists|elim-Nat|elim-List|elim-Vec|elim-Either|elim-Equal|elim-Absurd|apply|then)\b/, 'string'],
-        // Parentheses
-        [/[()[\]]/, 'delimiter'],
-        // Symbols / identifiers
-        [/[a-zA-Z_][a-zA-Z0-9_\-?!*+/<>=]*/, 'identifier'],
-      ],
-      string: [
-        [/[^\\"]+/, 'string'],
-        [/\\./, 'string.escape'],
-        [/"/, 'string', '@pop'],
-      ],
-    },
-  });
+  monaco.languages.setMonarchTokensProvider('pie', PIE_MONARCH);
 
   monaco.languages.setLanguageConfiguration('pie', {
     comments: {

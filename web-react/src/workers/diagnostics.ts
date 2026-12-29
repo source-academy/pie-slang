@@ -181,7 +181,7 @@ const PIE_KEYWORDS: CompletionItem[] = [
 ];
 
 // Tactic names for use inside define-tactically blocks
-const TACTIC_NAMES: CompletionItem[] = [
+export const TACTIC_NAMES: CompletionItem[] = [
   { label: 'intro', kind: 'function', detail: 'Introduce a variable', insertText: '(intro ${1:name})' },
   { label: 'exact', kind: 'function', detail: 'Provide an exact proof term', insertText: '(exact ${1:expr})' },
   { label: 'split-Pair', kind: 'function', detail: 'Split a pair goal into its two parts', insertText: '(split-Pair)' },
