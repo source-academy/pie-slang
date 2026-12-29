@@ -1,3 +1,5 @@
+import { findDeclaration } from '../utils/source-forms';
+
 /**
  * Common definitions a proof usually starts from, so that a source file does
  * not have to spell out addition and multiplication every time.
@@ -46,49 +48,14 @@ export const PRELUDE: PreludeEntry[] = [
 
 const PRELUDE_HEADING = '; Prelude: common definitions';
 
-function declarationPattern(name: string, keywords: string): RegExp {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`\\(\\s*(${keywords})\\s+${escaped}(?=[\\s)])`);
-}
-
-function declares(source: string, name: string): boolean {
-  return declarationPattern(name, 'claim|define|define-tactically').test(source);
-}
-
-/** Index just past the form that opens at `start`, skipping comments and strings. */
-function formEnd(source: string, start: number): number {
-  let depth = 0;
-  let inString = false;
-  for (let i = start; i < source.length; i++) {
-    const char = source[i];
-    if (inString) {
-      if (char === '\\') i++;
-      else if (char === '"') inString = false;
-    } else if (char === ';') {
-      const newline = source.indexOf('\n', i);
-      if (newline === -1) return source.length;
-      i = newline;
-    } else if (char === '"') {
-      inString = true;
-    } else if (char === '(') {
-      depth++;
-    } else if (char === ')') {
-      depth--;
-      if (depth === 0) return i + 1;
-    }
-  }
-  return source.length;
-}
-
 /** Where the source finishes defining `name`, or -1 if it never does. */
 function definitionEnd(source: string, name: string): number {
-  const match = declarationPattern(name, 'define|define-tactically').exec(source);
-  return match ? formEnd(source, match.index) : -1;
+  return findDeclaration(source, name, ['define', 'define-tactically'])?.end ?? -1;
 }
 
 /** The prelude entries whose names the source does not declare itself. */
 export function missingPrelude(source: string): PreludeEntry[] {
-  return PRELUDE.filter((entry) => !declares(source, entry.name));
+  return PRELUDE.filter((entry) => !findDeclaration(source, entry.name, ['claim', 'define', 'define-tactically']));
 }
 
 /**
