@@ -24,6 +24,9 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit
 
+      - name: Type check the AI proxy
+        run: npx tsc -p proxy
+
       - name: Lint
         run: yarn lint
 
@@ -36,6 +39,10 @@ jobs:
       - name: Install playground dependencies
         working-directory: web-react
         run: npm install
+
+      - name: Playground lint
+        working-directory: web-react
+        run: npm run lint
 
       - name: Playground type check and build
         working-directory: web-react
