@@ -52,31 +52,6 @@ import { doApp, doCar, doCdr } from "./evaluator";
   return now(c.expr.valOf(c.env));
 } */
 
-/*
-  now demands the _actual_ value represented by a DELAY. If the value
-  is a DELAY-CLOS, then it is computed using undelay. If it is
-  anything else, then it has already been computed, so it is
-  returned.
-  
-  now should be used any time that a value is inspected to see what
-  form it has, because those situations require that the delayed
-  evaluation steps be carried out.
-*/
-/* export function now(todo: V.Value): V.Value {
-  if (todo instanceof V.Delay) { //todo.val is nessarily a Box
-    const box = todo.val;
-    const content = box.get();
-    if (content instanceof V.DelayClosure) {
-      let theValue = undelay(content);
-      box.set(theValue);
-      return theValue;
-    } else { // content is a Value (content instanceof Value).
-      return box.get() as V.Value;
-    }
-  }
-  return todo;
-} */
-
 export function natEqual(nat1: V.Value, nat2: V.Value): boolean {
   const nat1Now = nat1.now();
   const nat2Now = nat2.now();
