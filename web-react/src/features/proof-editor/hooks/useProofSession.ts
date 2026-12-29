@@ -83,7 +83,7 @@ export function useProofSession() {
 
   const clearError = useCallback(() => setError(null), []);
 
-  /** Lists what the source declares, and updates the Library with it. */
+  /** Lists what the source declares, and updates the Library with it. Rejects, changing nothing, if the source does not parse. */
   const scan = useCallback(
     async (sourceCode: string): Promise<ScanFileResponse> => {
       const result = await proofWorker.scanFile(sourceCode);

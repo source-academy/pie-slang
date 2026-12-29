@@ -26,6 +26,16 @@ describe("scanFile", () => {
   it("finds nothing in an empty source", async () => {
     expect(await worker.scanFile("")).toEqual({ definitions: [], theorems: [], claims: [] });
   });
+
+  it("rejects a source that does not parse, instead of finding nothing in it", async () => {
+    await expect(worker.scanFile(`${SOURCE}\n(claim x`)).rejects.toThrow();
+    await expect(worker.scanFile(`${SOURCE}\n(claim x)`)).rejects.toThrow("Missing argument");
+  });
+
+  it("still lists every claim while one type or definition does not check", async () => {
+    const { claims } = await worker.scanFile("(claim a (Lst Nat))\n(claim b Nat)\n(define b x)\n(claim c Nat)");
+    expect(claims.map((entry) => entry.name)).toEqual(["a", "b", "c"]);
+  });
 });
 
 describe("a proof session", () => {

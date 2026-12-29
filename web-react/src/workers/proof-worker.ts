@@ -18,6 +18,7 @@ import {
   TACTIC_REQUIREMENTS,
 } from "@pie/protocol";
 import type { Context } from "@pie/utils/context";
+import type { Perhaps } from "@pie/types/utils";
 import { readableTacticError } from "./tactic-error";
 import type {
   ProofTreeData as RawProofTree,
@@ -165,101 +166,79 @@ export interface ProofWorkerAPI {
   closeSession: (sessionId: string) => void;
   getProofTree: (sessionId: string) => ProofTree | null;
   getHint: (request: HintRequest) => Promise<HintResponse>;
+  /** Lists what the source declares. Rejects if the source cannot be parsed. */
   scanFile: (sourceCode: string) => Promise<ScanFileResponse>;
 }
 
 export const proofWorkerAPI: ProofWorkerAPI = {
   async scanFile(sourceCode: string) {
-    try {
-      // Dynamically import Pie modules
-      const {
-        schemeParse,
-        pieDeclarationParser,
-        Claim,
-        Definition,
-        DefineTactically,
-      } = await import("@pie/parser/parser");
-      const {
-        initCtx,
-        addClaimToContext,
-        addDefineToContext,
-        addDefineTacticallyToContext,
-      } = await import("@pie/utils/context");
-      const { go } = await import("@pie/types/utils");
-      const sugar = await import("@pie/unparser/sugar");
-      const { clearQueue } = await import("@pie/solver/todo-solver");
+    // Dynamically import Pie modules
+    const {
+      schemeParse,
+      pieDeclarationParser,
+      Claim,
+      Definition,
+      DefineTactically,
+    } = await import("@pie/parser/parser");
+    const {
+      initCtx,
+      addClaimToContext,
+      addDefineToContext,
+      addDefineTacticallyToContext,
+    } = await import("@pie/utils/context");
+    const { go } = await import("@pie/types/utils");
+    const sugar = await import("@pie/unparser/sugar");
+    const { clearQueue } = await import("@pie/solver/todo-solver");
 
-      // Parse source code
-      const astList = schemeParse(sourceCode);
-      if (!astList || !Array.isArray(astList)) {
-        throw new Error("Failed to parse source code");
-      }
-
-      clearQueue();
-      let ctx = initCtx;
-      const definitions: GlobalEntry[] = [];
-      const theorems: GlobalEntry[] = [];
-      /** Type of each claim not proved yet. */
-      const openClaims = new Map<string, string>();
-
-      for (let i = 0; i < astList.length; i++) {
-        const src = pieDeclarationParser.parseDeclaration(astList[i]);
-        if (src instanceof Claim) {
-          const result = addClaimToContext(
-            ctx,
-            src.name,
-            src.location,
-            src.type,
-          );
-          if (result instanceof go) {
-            ctx = result.result;
-            openClaims.set(src.name, typeOf(ctx, src.name, sugar));
-          }
-        } else if (src instanceof Definition) {
-          const result = addDefineToContext(
-            ctx,
-            src.name,
-            src.location,
-            src.expr,
-          );
-          if (result instanceof go) {
-            ctx = result.result;
-            definitions.push({
-              name: src.name,
-              type: typeOf(ctx, src.name, sugar),
-              kind: "definition",
-            });
-            openClaims.delete(src.name);
-          }
-        } else if (src instanceof DefineTactically) {
-          try {
-            const result = addDefineTacticallyToContext(
-              ctx,
-              src.name,
-              src.location,
-              src.tactics,
-            );
-            if (result instanceof go) {
-              ctx = result.result.context;
-              theorems.push({
-                name: src.name,
-                type: typeOf(ctx, src.name, sugar),
-                kind: "theorem",
-              });
-              openClaims.delete(src.name);
-            }
-          } catch {
-            // The proof does not check, so its claim stays open. The editor reports why.
-          }
-        }
-      }
-
-      const claims = [...openClaims].map(([name, type]): GlobalEntry => ({ name, type, kind: "claim" }));
-      return { definitions, theorems, claims };
-    } catch (e) {
-      console.error("[ProofWorker] scanFile error:", e);
-      return { definitions: [], theorems: [], claims: [] };
+    // Parse source code
+    const astList = schemeParse(sourceCode);
+    if (!astList || !Array.isArray(astList)) {
+      throw new Error("Failed to parse source code");
     }
+
+    clearQueue();
+    let ctx = initCtx;
+    const definitions: GlobalEntry[] = [];
+    const theorems: GlobalEntry[] = [];
+    /** Type of each claim not proved yet. */
+    const openClaims = new Map<string, string>();
+
+    // A declaration that does not check is skipped, and the rest are still
+    // listed; the editor reports why. The checker throws some of its errors.
+    const check = <T>(declare: () => Perhaps<T>): T | undefined => {
+      try {
+        const result = declare();
+        return result instanceof go ? result.result : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+
+    for (const ast of astList) {
+      const src = pieDeclarationParser.parseDeclaration(ast);
+      if (src instanceof Claim) {
+        if (ctx.has(src.name)) continue;
+        ctx = check(() => addClaimToContext(ctx, src.name, src.location, src.type)) ?? ctx;
+        // Listed even if its type does not check: its proof must not be dropped
+        // while the user is editing that type.
+        openClaims.set(src.name, typeOf(ctx, src.name, sugar));
+      } else if (src instanceof Definition) {
+        const next = check(() => addDefineToContext(ctx, src.name, src.location, src.expr));
+        if (!next) continue;
+        ctx = next;
+        definitions.push({ name: src.name, type: typeOf(ctx, src.name, sugar), kind: "definition" });
+        openClaims.delete(src.name);
+      } else if (src instanceof DefineTactically) {
+        const next = check(() => addDefineTacticallyToContext(ctx, src.name, src.location, src.tactics));
+        if (!next) continue;
+        ctx = next.context;
+        theorems.push({ name: src.name, type: typeOf(ctx, src.name, sugar), kind: "theorem" });
+        openClaims.delete(src.name);
+      }
+    }
+
+    const claims = [...openClaims].map(([name, type]): GlobalEntry => ({ name, type, kind: "claim" }));
+    return { definitions, theorems, claims };
   },
 
   async startSession(

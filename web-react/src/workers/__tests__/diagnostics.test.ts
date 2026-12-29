@@ -43,6 +43,14 @@ describe("checkSource", () => {
     ]);
   });
 
+  it("marks a form with too few arguments", async () => {
+    const { diagnostics } = await checkSource("(claim a Nat)\n(claim b)\n(define a 0)");
+    expect(diagnostics).toEqual([expect.objectContaining({
+      message: "Missing argument",
+      range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 10 },
+    })]);
+  });
+
   it("reports a failing tactic proof", async () => {
     const { diagnostics } = await checkSource("(claim a Nat)\n(define-tactically a\n  ((intro n)))");
     expect(diagnostics).toHaveLength(1);

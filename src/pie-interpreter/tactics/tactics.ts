@@ -795,7 +795,7 @@ export class LeftTactic extends Tactic {
 
     const currentGoal = (state.getCurrentGoal() as go<Goal>).result;
     if (!(currentGoal.type.now() instanceof V.Either)) {
-      return new stop(state.location, new Message([`"go-Left" expected goal type to be Either, but got: ${showType(currentGoal.context, currentGoal.type)}`]));
+      return new stop(state.location, new Message([`go-Left needs an Either goal, but this goal is ${showType(currentGoal.context, currentGoal.type)}`]));
     }
 
     const leftType = (currentGoal.type as V.Either).leftType.now();
@@ -840,7 +840,7 @@ export class RightTactic extends Tactic {
 
     const currentGoal = (state.getCurrentGoal() as go<Goal>).result;
     if (!(currentGoal.type.now() instanceof V.Either)) {
-      return new stop(state.location, new Message([`"go-Right" expected goal type to be Either, but got: ${showType(currentGoal.context, currentGoal.type)}`]));
+      return new stop(state.location, new Message([`go-Right needs an Either goal, but this goal is ${showType(currentGoal.context, currentGoal.type)}`]));
     }
 
     const rightType = (currentGoal.type as V.Either).rightType.now();
@@ -1053,7 +1053,7 @@ export class SpiltTactic extends Tactic {
     const currentGoal = (state. getCurrentGoal() as go<Goal>).result
 
     if (!(currentGoal.type.now() instanceof V.Sigma)) {
-      return new stop(state.location, new Message([`"split-Pair" expected goal type to be Sigma, but got: ${showType(currentGoal.context, currentGoal.type)}`]));
+      return new stop(state.location, new Message([`split-Pair needs a Sigma or Pair goal, but this goal is ${showType(currentGoal.context, currentGoal.type)}`]));
     }
 
     const pairType = currentGoal.type.now() as V.Sigma;

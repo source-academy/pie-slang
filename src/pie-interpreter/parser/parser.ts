@@ -42,8 +42,9 @@ function getValue(element: Element): string {
     // Empty list - return empty string or some placeholder
     return "()";
   } else {
-    const _exaustiveCheck: never = element;
-    throw new Error('Unexpected element type in getValue: ' + _exaustiveCheck);
+    // A form with too few arguments passes undefined here.
+    const _exhaustiveCheck: never = element;
+    throw new Error(_exhaustiveCheck === undefined ? 'Missing argument' : `Unexpected argument: ${_exhaustiveCheck}`);
   }
 }
 

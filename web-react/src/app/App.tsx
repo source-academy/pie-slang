@@ -94,17 +94,17 @@ function AppContent() {
     let isCancelled = false;
 
     const timeoutId = setTimeout(async () => {
-      const result = await scan(exampleSource ?? '');
-      if (isCancelled) return;
+      // The source does not parse while a form is half typed. What was found last
+      // then stays, or the proof in progress would be dropped with it.
+      const result = await scan(exampleSource ?? '').catch(() => null);
+      if (isCancelled || !result) return;
       setFoundClaims(result.claims);
       setFoundTheorems(result.theorems);
 
-      // Nothing is found while a form is half typed; keep the choice, or the
-      // proof in progress would be replaced once the source parses again.
       const chosen = chooseClaim(result, selectedProofRef.current, useExampleStore.getState().exampleClaim);
-      if (chosen !== null && chosen !== selectedProofRef.current) {
-        void handleSelectProof(chosen);
-      }
+      if (chosen === selectedProofRef.current) return;
+      if (chosen !== null) void handleSelectProof(chosen);
+      else setSelectedProof(null);
     }, SCAN_DELAY_MS);
 
     return () => {
