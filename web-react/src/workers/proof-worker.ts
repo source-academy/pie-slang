@@ -11,44 +11,18 @@ import {
   type GlobalEntry,
   type StartSessionResponse,
   type ApplyTacticResponse,
-  type HintLevel,
   type HintResponse,
   type HintRequest,
   type ScanFileResponse,
+  type ErrorDetail,
   TACTIC_REQUIREMENTS,
 } from "@pie/protocol";
+import type { Context } from "@pie/utils/context";
+import { readableTacticError } from "./tactic-error";
 import type {
   ProofTreeData as RawProofTree,
   SerializableGoalNode as RawGoalNode,
 } from "@pie/tactics/proofstate";
-
-console.log("[ProofWorker] Worker script starting...");
-
-// Re-export protocol types so existing frontend imports still work
-export type {
-  TacticType,
-  TacticParams as TacticParameters,
-  Goal as SerializableGoal,
-  ProofTree as ProofTreeData,
-  ContextEntry as SerializableContextEntry,
-  GlobalEntry as GlobalEntry,
-  StartSessionResponse,
-  ApplyTacticResponse as TacticAppliedResponse,
-  HintLevel,
-  HintResponse as ProgressiveHintResponse,
-  HintRequest as GetHintRequest,
-};
-export type { GoalNode as SerializableGoalNode } from "@pie/protocol";
-
-// Re-export compound types for backward compatibility
-export type GlobalContext = {
-  definitions: GlobalEntry[];
-  theorems: GlobalEntry[];
-};
-export type SerializableLemma = { name: string; type: string };
-
-import type { ErrorDetail } from "@pie/protocol";
-export type { ErrorDetail };
 
 // ============================================
 // Session storage
@@ -146,12 +120,19 @@ const SCRIPT_TACTIC_NAMES: Partial<Record<TacticType, string>> = {
   elimVec: "elim-Vec",
 };
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+type SugarModule = typeof import("@pie/unparser/sugar");
+
 /**
- * A tactic's expression is typed into the palette, so the location the
- * interpreter attaches to its error points into that text, not the source.
+ * The type of a name in the context, as the source writes types: the hint
+ * models are trained on that form.
  */
-function withoutExpressionLocation(message: string): string {
-  return message.replace(/\s+at \S+:\d+:\d+\s*$/, "");
+function typeOf(ctx: Context, name: string, { sugarType }: SugarModule): string {
+  const binding = ctx.get(name);
+  return binding ? sugarType(binding.type.readBackType(ctx), ctx) : "unknown";
 }
 
 /** Create an empty proof tree for error responses. */
@@ -171,12 +152,6 @@ function emptyProofTree(): ProofTree {
 // ============================================
 
 export interface ProofWorkerAPI {
-  test: () => string;
-  testImports: () => Promise<{
-    success: boolean;
-    results: string[];
-    error?: string;
-  }>;
   startSession: (
     sourceCode: string,
     claimName: string,
@@ -193,14 +168,8 @@ export interface ProofWorkerAPI {
   scanFile: (sourceCode: string) => Promise<ScanFileResponse>;
 }
 
-const proofWorkerAPI: ProofWorkerAPI = {
-  test() {
-    console.log("[ProofWorker] test() called");
-    return "Proof worker is responding!";
-  },
-
+export const proofWorkerAPI: ProofWorkerAPI = {
   async scanFile(sourceCode: string) {
-    console.log("[ProofWorker] scanFile() called");
     try {
       // Dynamically import Pie modules
       const {
@@ -216,8 +185,8 @@ const proofWorkerAPI: ProofWorkerAPI = {
         addDefineToContext,
         addDefineTacticallyToContext,
       } = await import("@pie/utils/context");
-      const { go, stop } = await import("@pie/types/utils");
-      const { sugarType } = await import("@pie/unparser/sugar");
+      const { go } = await import("@pie/types/utils");
+      const sugar = await import("@pie/unparser/sugar");
       const { clearQueue } = await import("@pie/solver/todo-solver");
 
       // Parse source code
@@ -230,8 +199,8 @@ const proofWorkerAPI: ProofWorkerAPI = {
       let ctx = initCtx;
       const definitions: GlobalEntry[] = [];
       const theorems: GlobalEntry[] = [];
-      const claims: GlobalEntry[] = [];
-      const pendingClaims: Array<{ name: string; type: string }> = [];
+      /** Type of each claim not proved yet. */
+      const openClaims = new Map<string, string>();
 
       for (let i = 0; i < astList.length; i++) {
         const src = pieDeclarationParser.parseDeclaration(astList[i]);
@@ -244,12 +213,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
           );
           if (result instanceof go) {
             ctx = result.result;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const srcType = src.type as any;
-            const typeStr = srcType.readBackType
-              ? sugarType(srcType.readBackType(ctx), ctx)
-              : String(src.type);
-            pendingClaims.push({ name: src.name, type: typeStr });
+            openClaims.set(src.name, typeOf(ctx, src.name, sugar));
           }
         } else if (src instanceof Definition) {
           const result = addDefineToContext(
@@ -260,18 +224,12 @@ const proofWorkerAPI: ProofWorkerAPI = {
           );
           if (result instanceof go) {
             ctx = result.result;
-            const binding = ctx.get(src.name);
-            const typeStr = binding
-              ? sugarType(binding.type.readBackType(ctx), ctx)
-              : "unknown";
             definitions.push({
               name: src.name,
-              type: typeStr,
+              type: typeOf(ctx, src.name, sugar),
               kind: "definition",
             });
-            // A (define ...) proves its paired (claim ...) — remove from pending claims
-            const claimIdx = pendingClaims.findIndex((c) => c.name === src.name);
-            if (claimIdx >= 0) pendingClaims.splice(claimIdx, 1);
+            openClaims.delete(src.name);
           }
         } else if (src instanceof DefineTactically) {
           try {
@@ -283,40 +241,20 @@ const proofWorkerAPI: ProofWorkerAPI = {
             );
             if (result instanceof go) {
               ctx = result.result.context;
-              const binding = ctx.get(src.name);
-              const typeStr = binding
-                ? sugarType(binding.type.readBackType(ctx), ctx)
-                : "unknown";
               theorems.push({
                 name: src.name,
-                type: typeStr,
+                type: typeOf(ctx, src.name, sugar),
                 kind: "theorem",
               });
-              // Remove from pending claims if it was there
-              const claimIdx = pendingClaims.findIndex(
-                (c) => c.name === src.name,
-              );
-              if (claimIdx >= 0) pendingClaims.splice(claimIdx, 1);
-            } else if (result instanceof stop) {
-              // Tactic proof has errors — leave as a pending claim, don't add to theorems
-              console.warn(`[ProofWorker] scanFile: define-tactically '${src.name}' has errors: ${result.message}`);
+              openClaims.delete(src.name);
             }
-          } catch (tacticErr) {
-            // Parser-level error (unknown tactic, missing arg, etc.) — skip, keep as pending claim
-            console.warn(`[ProofWorker] scanFile: failed to process define-tactically '${src.name}': ${tacticErr}`);
+          } catch {
+            // The proof does not check, so its claim stays open. The editor reports why.
           }
         }
       }
 
-      // Add remaining unproved claims
-      for (const claim of pendingClaims) {
-        claims.push({
-          name: claim.name,
-          type: claim.type,
-          kind: "claim",
-        });
-      }
-
+      const claims = [...openClaims].map(([name, type]): GlobalEntry => ({ name, type, kind: "claim" }));
       return { definitions, theorems, claims };
     } catch (e) {
       console.error("[ProofWorker] scanFile error:", e);
@@ -324,45 +262,12 @@ const proofWorkerAPI: ProofWorkerAPI = {
     }
   },
 
-  async testImports() {
-    console.log("[ProofWorker] testImports() called");
-    const results: string[] = [];
-
-    try {
-      results.push("1. Testing parser imports...");
-      const parser = await import("@pie/parser/parser");
-      results.push(
-        "   schemeParse: " +
-        (typeof parser.schemeParse === "function" ? "OK" : "MISSING"),
-      );
-
-      results.push("2. Testing context imports...");
-      const ctx = await import("@pie/utils/context");
-      results.push("   initCtx: " + (ctx.initCtx ? "OK" : "MISSING"));
-
-      results.push("3. Testing ProofManager...");
-      const pmModule = await import("@pie/tactics/proof-manager");
-      results.push(
-        "   ProofManager: " + (pmModule.ProofManager ? "OK" : "MISSING"),
-      );
-
-      results.push("ALL IMPORTS SUCCESSFUL!");
-      return { success: true, results };
-    } catch (e) {
-      results.push("FAILED: " + String(e));
-      return { success: false, results, error: e instanceof Error ? e.message : String(e) };
-    }
-  },
-
   async startSession(
     sourceCode: string,
     claimName: string,
   ): Promise<StartSessionResponse> {
-    console.log("[ProofWorker] startSession() called for:", claimName);
-
     try {
       // Dynamically import Pie modules
-      console.log("[ProofWorker] Importing modules...");
       const {
         schemeParse,
         pieDeclarationParser,
@@ -380,7 +285,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
       const { ProofManager } = await import("@pie/tactics/proof-manager");
       const { Location, Syntax } = await import("@pie/utils/locations");
       const { Position } = await import("@scheme/transpiler/types/location");
-      const { sugarType } = await import("@pie/unparser/sugar");
+      const sugar = await import("@pie/unparser/sugar");
       const { clearQueue } = await import("@pie/solver/todo-solver");
 
       // Create a dummy location
@@ -389,202 +294,84 @@ const proofWorkerAPI: ProofWorkerAPI = {
       const dummyLoc = new Location(syntax, false);
 
       // Parse source code
-      console.log("[ProofWorker] Parsing source code...");
       const astList = schemeParse(sourceCode);
       if (!astList || !Array.isArray(astList)) {
         throw new Error("Failed to parse source code");
       }
-      console.log("[ProofWorker] Parsed", astList.length, "AST nodes");
 
-      // Build context and track definitions/claims for globalContext
-      console.log("[ProofWorker] Building context...");
-      // Pre-scan for valid definitions and theorems to filter the context
-      console.log("[ProofWorker] Pre-scanning for definitions...");
-      const validNames = new Set<string>();
-
+      // An open claim is not a fact yet, so a proof may use only what the source
+      // defines or proves. The claim under proof is the one exception.
+      const usableNames = new Set<string>([claimName]);
       for (const node of astList) {
         const src = pieDeclarationParser.parseDeclaration(node);
         if (src instanceof Definition || src instanceof DefineTactically) {
-          validNames.add(src.name);
+          usableNames.add(src.name);
         }
       }
 
-      // Add the target claim to valid names so it's included (it won't have a definition yet)
-      validNames.add(claimName);
-
-      console.log(
-        "[ProofWorker] Found valid definitions:",
-        Array.from(validNames),
-      );
-
-      // Build context and track definitions/claims for globalContext
-      console.log("[ProofWorker] Building context...");
       clearQueue();
       let ctx = initCtx;
       const globalDefinitions: GlobalEntry[] = [];
       const globalTheorems: GlobalEntry[] = [];
-      const pendingClaims: Array<{ name: string; type: string }> = [];
 
-      for (let i = 0; i < astList.length; i++) {
-        const src = pieDeclarationParser.parseDeclaration(astList[i]);
-
-        // Skip SamenessCheck or other non-declaration types if they don't have a name
-        if (!("name" in src)) continue;
-
-        // STOP CONDITION: If we've reached the target claim, we're done building context
-        // The target claim itself should be added, but nothing after it
-        const isTargetClaim = src.name === claimName;
+      for (const node of astList) {
+        const src = pieDeclarationParser.parseDeclaration(node);
 
         if (src instanceof Claim) {
-          // FILTER: Only add claim to context if it is proven (has a definition) OR is the target claim
-          if (!validNames.has(src.name)) {
-            // Skip unproven claims (unless it's the target, but target is in validNames)
-            continue;
-          }
+          if (!usableNames.has(src.name)) continue;
 
-          const result = addClaimToContext(
-            ctx,
-            src.name,
-            src.location,
-            src.type,
-          );
-
-          if (result instanceof go) {
-            ctx = result.result;
-            // Track claim for later - will become theorem if proved
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const srcType = src.type as any;
-            const typeStr = srcType.readBackType
-              ? sugarType(srcType.readBackType(ctx), ctx)
-              : String(src.type);
-
-            // If this is the target claim, we don't treat it as "pending" for the global list
-            // (or maybe we do? It doesn't matter for the proof session, but for the returned globalContext)
-            // Actually, we should probably treat it as a claim to prove.
-            if (!isTargetClaim) {
-              pendingClaims.push({ name: src.name, type: typeStr });
-            }
-          } else if (result instanceof stop) {
+          const result = addClaimToContext(ctx, src.name, src.location, src.type);
+          if (result instanceof stop) {
             throw new Error(`Claim error: ${result.message}`);
           }
-        } else if (src instanceof Definition) {
-          // Definitions are always valid if their claim was valid (which we filtered above)
-          // But strict check: is it in validNames? Yes by definition.
+          if (result instanceof go) ctx = result.result;
 
-          const result = addDefineToContext(
-            ctx,
-            src.name,
-            src.location,
-            src.expr,
-          );
-          if (result instanceof go) {
-            ctx = result.result;
-            // Track definition — use sugarType to match training data format
-            const binding = ctx.get(src.name);
-            const typeStr = binding
-              ? sugarType(binding.type.readBackType(ctx), ctx)
-              : "unknown";
-            globalDefinitions.push({
-              name: src.name,
-              type: typeStr,
-              kind: "definition",
-            });
-            // Remove from pending claims (claim is now fulfilled by this definition)
-            const claimIdx = pendingClaims.findIndex(
-              (c) => c.name === src.name,
-            );
-            if (claimIdx >= 0) pendingClaims.splice(claimIdx, 1);
-          } else if (result instanceof stop) {
+          // Nothing declared after the claim is available to its proof. This also
+          // skips a proof it already has, so it can be proved again.
+          if (src.name === claimName) break;
+        } else if (src instanceof Definition) {
+          const result = addDefineToContext(ctx, src.name, src.location, src.expr);
+          if (result instanceof stop) {
             throw new Error(`Definition error: ${result.message}`);
           }
+          if (result instanceof go) ctx = result.result;
+          globalDefinitions.push({
+            name: src.name,
+            type: typeOf(ctx, src.name, sugar),
+            kind: "definition",
+          });
         } else if (src instanceof DefineTactically) {
-          // If this is the claim we are currently trying to prove, 
-          // do NOT process its DefineTactically block, and stop building context.
-          // This allows us to re-prove a claim that has already been exported.
-          if (src.name === claimName) {
-            console.log(
-              `[ProofWorker] Target claim '${claimName}' already has a DefineTactically block. Skipping it to allow re-proving.`,
-            );
-            // We just skip THIS block, but we must break the whole loop
-            // because this is the target claim (which we've already registered as a Claim above).
-            break;
-          }
-
           try {
-            const result = addDefineTacticallyToContext(
-              ctx,
-              src.name,
-              src.location,
-              src.tactics,
-            );
+            const result = addDefineTacticallyToContext(ctx, src.name, src.location, src.tactics);
             if (result instanceof go) {
               ctx = result.result.context;
-              // This is a proved theorem
-              const binding = ctx.get(src.name);
-              const typeStr = binding
-                ? sugarType(binding.type.readBackType(ctx), ctx)
-                : "unknown";
               globalTheorems.push({
                 name: src.name,
-                type: typeStr,
+                type: typeOf(ctx, src.name, sugar),
                 kind: "theorem",
               });
-              // Remove from pending claims if it was there
-              const claimIdx = pendingClaims.findIndex(
-                (c) => c.name === src.name,
-              );
-              if (claimIdx >= 0) pendingClaims.splice(claimIdx, 1);
-              console.log(`[ProofWorker] Successfully added theorem ${src.name} to globalTheorems`);
-            } else if (result instanceof stop) {
-              // Tactic proof failed — log and skip, but don't crash the session.
-              // The claim will remain in pendingClaims and won't appear as a green lemma.
-              console.warn(`[ProofWorker] define-tactically '${src.name}' has errors: ${result.message}. Skipping.`);
             }
-          } catch (tacticErr) {
-            // Parser-level error (e.g. unknown tactic name, missing argument).
-            // Skip this theorem so the rest of the session can continue.
-            console.warn(`[ProofWorker] Failed to process define-tactically '${src.name}': ${tacticErr}. Skipping.`);
+          } catch {
+            // A theorem whose proof does not check is left out; the editor reports why.
           }
-        }
-
-        // If we just processed the target claim (as a Claim, not DefineTactically), 
-        // STOP building context. We don't want anything declared *after* the claim to be available.
-        if (isTargetClaim && src instanceof Claim) {
-          console.log(
-            `[ProofWorker] Reached target claim '${claimName}', stopping context build.`,
-          );
-          break;
         }
       }
 
-      // Note: remaining pendingClaims are NOT added to globalTheorems.
-      // Only proven theorems (from define-tactically) belong in the theorems list.
-      console.log("[ProofWorker] Final globalTheorems length:", globalTheorems.length, "names:", globalTheorems.map(t => t.name));
-
-      // Start proof
-      console.log("[ProofWorker] Starting proof for:", claimName);
       const pm = new ProofManager();
       const startResult = pm.startProof(claimName, ctx, dummyLoc);
 
       if (startResult instanceof stop) {
         throw new Error(`Failed to start proof: ${startResult.message}`);
       }
-      console.log("[ProofWorker] Proof started successfully");
 
       // Get proof tree data from the ProofManager
       const rawProofTreeData = pm.getProofTreeData();
       if (!rawProofTreeData) {
         throw new Error("ProofManager returned null proof tree data");
       }
-      console.log("[ProofWorker] Got raw proof tree data");
-
       const proofTree = buildProofTree(rawProofTreeData);
 
-      // Get claim type
-      const binding = ctx.get(claimName);
-      const claimType = binding
-        ? sugarType(binding.type.readBackType(ctx), ctx)
-        : "unknown";
+      const claimType = typeOf(ctx, claimName, sugar);
 
       // Save session
       const sessionId = nanoid();
@@ -597,12 +384,6 @@ const proofWorkerAPI: ProofWorkerAPI = {
         globalDefinitions,
         globalTheorems,
         loraPredictions: new Map(),
-      });
-
-      console.log("[ProofWorker] Session created:", sessionId);
-      console.log("[ProofWorker] Global context:", {
-        definitions: globalDefinitions.length,
-        theorems: globalTheorems.length,
       });
 
       return {
@@ -626,35 +407,16 @@ const proofWorkerAPI: ProofWorkerAPI = {
     tacticType: string,
     params: TacticParams = {},
   ): Promise<ApplyTacticResponse> {
-    console.log(
-      "[ProofWorker] applyTactic() called:",
-      tacticType,
-      "on goal:",
-      goalId,
-      "params:",
-      params,
-    );
+    const fail = (error: string, errorDetail?: ErrorDetail): ApplyTacticResponse => ({
+      success: false,
+      proofTree: this.getProofTree(sessionId) ?? emptyProofTree(),
+      error,
+      errorDetail,
+    });
 
     const session = sessions.get(sessionId);
     if (!session) {
-      return {
-        success: false,
-        proofTree: {
-          root: {
-            goal: {
-              id: "",
-              type: "",
-              context: [],
-              isComplete: false,
-              isCurrent: false,
-            },
-            children: [],
-          },
-          isComplete: false,
-          currentGoalId: null,
-        },
-        error: `Session not found: ${sessionId}`,
-      };
+      return fail(`Session not found: ${sessionId}`);
     }
 
     try {
@@ -670,19 +432,11 @@ const proofWorkerAPI: ProofWorkerAPI = {
       if (pm.currentState) {
         const goalSet = pm.currentState.setCurrentGoalById(goalId);
         if (!goalSet) {
-          return {
-            success: false,
-            proofTree: this.getProofTree(sessionId) || emptyProofTree(),
-            error: `Goal not found: ${goalId}`,
-          };
+          return fail(`Goal not found: ${goalId}`);
         }
         // Check if goal is already complete
         if (pm.currentState.currentGoal.isComplete) {
-          return {
-            success: false,
-            proofTree: this.getProofTree(sessionId) || emptyProofTree(),
-            error: "Cannot apply tactic to a completed goal",
-          };
+          return fail("Cannot apply tactic to a completed goal");
         }
         // In the visual editor, users explicitly select which goal to work on,
         // so we reset pendingBranches. The "then block" requirement is for
@@ -705,54 +459,25 @@ const proofWorkerAPI: ProofWorkerAPI = {
 
         case "exact":
           if (!params.expression) {
-            return {
-              success: false,
-              proofTree: this.getProofTree(sessionId) || {
-                root: {
-                  goal: {
-                    id: "",
-                    type: "",
-                    context: [],
-                    isComplete: false,
-                    isCurrent: false,
-                  },
-                  children: [],
-                },
-                isComplete: false,
-                currentGoalId: null,
-              },
-              error: "exact tactic requires an expression parameter",
-            };
+            return fail("exact tactic requires an expression parameter");
           }
           tactic = new tactics.ExactTactic(loc, Parser.parsePie(params.expression));
           break;
 
         case "exists":
           if (!params.expression) {
-            return {
-              success: false,
-              proofTree: this.getProofTree(sessionId) || {
-                root: {
-                  goal: {
-                    id: "",
-                    type: "",
-                    context: [],
-                    isComplete: false,
-                    isCurrent: false,
-                  },
-                  children: [],
-                },
-                isComplete: false,
-                currentGoalId: null,
-              },
-              error: "exists tactic requires an expression parameter",
-            };
+            return fail("exists tactic requires an expression parameter");
           }
           tactic = new tactics.ExistsTactic(
             loc,
             Parser.parsePie(params.expression),
             params.variableName,
           );
+          break;
+
+        case "todo":
+          // The hole of the language, so an unfinished proof can still be written to the source.
+          tactic = new tactics.ExactTactic(loc, Parser.parsePie("TODO"));
           break;
 
         case "split":
@@ -770,96 +495,28 @@ const proofWorkerAPI: ProofWorkerAPI = {
         case "elimNat":
         case "induction":
           if (!params.variableName) {
-            return {
-              success: false,
-              proofTree: this.getProofTree(sessionId) || {
-                root: {
-                  goal: {
-                    id: "",
-                    type: "",
-                    context: [],
-                    isComplete: false,
-                    isCurrent: false,
-                  },
-                  children: [],
-                },
-                isComplete: false,
-                currentGoalId: null,
-              },
-              error: "elimNat tactic requires a target variable name",
-            };
+            return fail("elimNat tactic requires a target variable name");
           }
           tactic = new tactics.EliminateNatTactic(loc, params.variableName);
           break;
 
         case "elimList":
           if (!params.variableName) {
-            return {
-              success: false,
-              proofTree: this.getProofTree(sessionId) || {
-                root: {
-                  goal: {
-                    id: "",
-                    type: "",
-                    context: [],
-                    isComplete: false,
-                    isCurrent: false,
-                  },
-                  children: [],
-                },
-                isComplete: false,
-                currentGoalId: null,
-              },
-              error: "elimList tactic requires a target variable name",
-            };
+            return fail("elimList tactic requires a target variable name");
           }
           tactic = new tactics.EliminateListTactic(loc, params.variableName);
           break;
 
         case "elimEither":
           if (!params.variableName) {
-            return {
-              success: false,
-              proofTree: this.getProofTree(sessionId) || {
-                root: {
-                  goal: {
-                    id: "",
-                    type: "",
-                    context: [],
-                    isComplete: false,
-                    isCurrent: false,
-                  },
-                  children: [],
-                },
-                isComplete: false,
-                currentGoalId: null,
-              },
-              error: "elimEither tactic requires a target variable name",
-            };
+            return fail("elimEither tactic requires a target variable name");
           }
           tactic = new tactics.EliminateEitherTactic(loc, params.variableName);
           break;
 
         case "elimAbsurd":
           if (!params.variableName) {
-            return {
-              success: false,
-              proofTree: this.getProofTree(sessionId) || {
-                root: {
-                  goal: {
-                    id: "",
-                    type: "",
-                    context: [],
-                    isComplete: false,
-                    isCurrent: false,
-                  },
-                  children: [],
-                },
-                isComplete: false,
-                currentGoalId: null,
-              },
-              error: "elimAbsurd tactic requires a target variable name",
-            };
+            return fail("elimAbsurd tactic requires a target variable name");
           }
           tactic = new tactics.EliminateAbsurdTactic(loc, params.variableName);
           break;
@@ -878,38 +535,26 @@ const proofWorkerAPI: ProofWorkerAPI = {
             .join(" ");
           const requirement = TACTIC_REQUIREMENTS[tacticType];
           if ((requirement.variableName && !params.variableName) || (requirement.expression && !params.expression)) {
-            return {
-              success: false,
-              proofTree: this.getProofTree(sessionId) || emptyProofTree(),
-              error: `${scriptName} tactic requires ${requirement.expression ? "an expression" : "a target variable name"}`,
-            };
+            return fail(`${scriptName} tactic requires ${requirement.expression ? "an expression" : "a target variable name"}`);
           }
           try {
             const { schemeParse } = await import("@pie/parser/parser");
             tactic = Parser.parseToTactics(schemeParse(`(${scriptName} ${args})`)[0]);
           } catch (e) {
-            return {
-              success: false,
-              proofTree: this.getProofTree(sessionId) || emptyProofTree(),
-              error: `Could not read the arguments of ${scriptName}: ${e instanceof Error ? e.message : String(e)}`,
-            };
+            return fail(`Could not read the arguments of ${scriptName}: ${readableTacticError(errorText(e))}`);
           }
           break;
         }
 
         default:
-          return {
-            success: false,
-            proofTree: this.getProofTree(sessionId) || emptyProofTree(),
-            error: `Unknown tactic type: ${tacticType}`,
-          };
+          return fail(`Unknown tactic type: ${tacticType}`);
       }
 
       // Apply the tactic
       const result = session.proofManager.applyTactic(tactic);
 
       if (result instanceof stop) {
-        const errorMsg = withoutExpressionLocation(result.message.toString());
+        const errorMsg = readableTacticError(result.message.toString());
         let errorDetail: ErrorDetail | undefined;
 
         // Parse structured error info from the error message
@@ -957,50 +602,13 @@ const proofWorkerAPI: ProofWorkerAPI = {
           errorDetail = { kind: "generic", message: errorMsg };
         }
 
-        return {
-          success: false,
-          proofTree: this.getProofTree(sessionId) || {
-            root: {
-              goal: {
-                id: "",
-                type: "",
-                context: [],
-                isComplete: false,
-                isCurrent: false,
-              },
-              children: [],
-            },
-            isComplete: false,
-            currentGoalId: null,
-          },
-          error: errorMsg,
-          errorDetail,
-        };
+        return fail(errorMsg, errorDetail);
       }
-
-      console.log("[ProofWorker] Tactic applied successfully");
 
       // Get updated proof tree
       const proofTree = this.getProofTree(sessionId);
       if (!proofTree) {
-        return {
-          success: false,
-          proofTree: {
-            root: {
-              goal: {
-                id: "",
-                type: "",
-                context: [],
-                isComplete: false,
-                isCurrent: false,
-              },
-              children: [],
-            },
-            isComplete: false,
-            currentGoalId: null,
-          },
-          error: "Failed to get proof tree after applying tactic",
-        };
+        return fail("Failed to get proof tree after applying tactic");
       }
 
       return {
@@ -1009,29 +617,11 @@ const proofWorkerAPI: ProofWorkerAPI = {
       };
     } catch (error) {
       console.error("[ProofWorker] Error applying tactic:", error);
-      return {
-        success: false,
-        proofTree: this.getProofTree(sessionId) || {
-          root: {
-            goal: {
-              id: "",
-              type: "",
-              context: [],
-              isComplete: false,
-              isCurrent: false,
-            },
-            children: [],
-          },
-          isComplete: false,
-          currentGoalId: null,
-        },
-        error: withoutExpressionLocation(error instanceof Error ? error.message : String(error)),
-      };
+      return fail(readableTacticError(errorText(error)));
     }
   },
 
   closeSession(sessionId: string): void {
-    console.log("[ProofWorker] closeSession():", sessionId);
     sessions.delete(sessionId);
   },
 

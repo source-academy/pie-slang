@@ -106,7 +106,7 @@ describe("convertProofTreeToReactFlow", () => {
           {
             goal: makeGoal("g3", false),
             children: [],
-            completedBy: appliedTactic("todo", "todo"),
+            completedBy: { tacticType: "exact", params: { expression: "TODO" }, displayString: "exact TODO" },
           },
         ],
         appliedTactic: appliedTactic("elimNat", "elim-Nat n"),

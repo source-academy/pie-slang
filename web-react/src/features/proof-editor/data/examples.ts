@@ -494,12 +494,10 @@ export const EXAMPLES: ProofExample[] = [
 ;
 ; ── Workflow (Pass 2: complete) ──
 ; 3. ProofPicker: re-select "func-A"
-;    Delete the todo tactic, then:
 ;    → intro n  →  exact (add1 n)
 ;    ✅ Real proof!
 ;
 ; 4. ProofPicker: re-select "func-B"
-;    Delete the todo tactic, then:
 ;    → intro n  →  exact (func-A n)
 ;    ✅ Uses func-A as lemma!
 

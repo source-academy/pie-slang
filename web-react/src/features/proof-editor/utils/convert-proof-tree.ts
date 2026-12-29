@@ -144,9 +144,8 @@ function traverseTree(
 
   // Determine goal status
   let status: GoalNodeData["status"] = "pending";
-  if (node.completedBy?.tacticType === "todo") {
-    status = "todo";
-  } else if (node.appliedTactic?.tacticType === "todo") {
+  if (/^TODO(-|$)/.test(node.completedBy?.params.expression?.trim() ?? "")) {
+    // The checker accepts a hole, but the goal is not proved.
     status = "todo";
   } else if (node.goal.isComplete) {
     status = "completed";

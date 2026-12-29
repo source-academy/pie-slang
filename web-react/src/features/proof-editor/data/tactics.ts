@@ -153,9 +153,9 @@ export const TACTICS: TacticInfo[] = [
   {
     type: "todo",
     displayName: "todo",
-    description: "Placeholder tactic for future implementation",
+    description: "Leave the goal open with a TODO hole, to come back to it later",
     category: "placeholder",
-    requiresContextVar: true,
+    requiresContextVar: false,
   },
 ];
 
