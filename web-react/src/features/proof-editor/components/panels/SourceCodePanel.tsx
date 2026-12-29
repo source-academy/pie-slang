@@ -1,11 +1,15 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
 import { useGeneratedProofScript, useProofStore } from '../../store';
 import { useExampleStore } from '../../store/example-store';
 import { missingPrelude, withPrelude } from '../../data/prelude';
-import { PieSourceEditor } from '../editor/PieSourceEditor';
 import { ProofPicker } from '../ProofPicker';
 import type { Diagnostic } from '@/workers/diagnostics';
 import type { GlobalEntry } from '@pie/protocol';
+
+// Monaco is by far the largest part of the page, so it loads after the rest.
+const PieSourceEditor = lazy(() =>
+  import('../editor/PieSourceEditor').then((module) => ({ default: module.PieSourceEditor })),
+);
 
 interface SourceCodePanelProps {
   claims: GlobalEntry[];
@@ -111,14 +115,16 @@ export function SourceCodePanel({
 
       {/* nokey: the canvas otherwise takes the space key for panning. */}
       <div className="pe-editor-frame nokey">
-        <PieSourceEditor
-          value={sourceCode}
-          onChange={setExampleSource}
-          readOnly={isStarting}
-          height="100%"
-          onDiagnostics={setDiagnostics}
-          onRevealLine={handleRevealLine}
-        />
+        <Suspense fallback={<div className="pe-editor-loading">Loading editor…</div>}>
+          <PieSourceEditor
+            value={sourceCode}
+            onChange={setExampleSource}
+            readOnly={isStarting}
+            height="100%"
+            onDiagnostics={setDiagnostics}
+            onRevealLine={handleRevealLine}
+          />
+        </Suspense>
       </div>
 
       {(startError || diagnostics.length > 0) && (

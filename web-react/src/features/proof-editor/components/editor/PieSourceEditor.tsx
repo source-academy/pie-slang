@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Editor, { type OnMount, type BeforeMount, type Monaco } from '@monaco-editor/react';
+import './monaco-setup';
 import { diagnosticsWorker } from '@/shared/lib/worker-client';
 import type { Diagnostic as WorkerDiagnostic } from '@/workers/diagnostics';
 import { PIE_MONARCH } from './pie-language';
@@ -8,12 +9,8 @@ import { PIE_MONARCH } from './pie-language';
 // Pie language registration helpers
 // ============================================
 
-// Guard via a property on the Monaco instance — survives HMR
-// (module-level booleans get reset on HMR but the Monaco singleton persists).
-const PIE_GUARD = '__pieCompletionsRegistered' as const;
-
 function registerPieLanguage(monaco: Monaco) {
-  // Register "pie" language if not already registered
+  // Monaco outlives this module across hot reloads, so ask it, not a local flag.
   const langs = monaco.languages.getLanguages();
   if (langs.find((l: { id: string }) => l.id === 'pie')) return;
 
@@ -78,14 +75,11 @@ function registerPieLanguage(monaco: Monaco) {
       'editorSuggestWidget.selectedBackground': '#F2F2EE',
     },
   });
+
+  registerPieCompletions(monaco);
 }
 
 function registerPieCompletions(monaco: Monaco) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const guarded = monaco as any;
-  if (guarded[PIE_GUARD]) return;
-  guarded[PIE_GUARD] = true;
-
   monaco.languages.registerCompletionItemProvider('pie', {
     triggerCharacters: ['('],
     async provideCompletionItems(model: import('monaco-editor').editor.ITextModel, position: import('monaco-editor').Position) {
@@ -157,7 +151,6 @@ export function PieSourceEditor({ value, onChange, readOnly, height = '200px', o
 
   const handleBeforeMount: BeforeMount = useCallback((monaco) => {
     registerPieLanguage(monaco);
-    registerPieCompletions(monaco);
   }, []);
 
   const handleMount: OnMount = useCallback((editor, monaco) => {

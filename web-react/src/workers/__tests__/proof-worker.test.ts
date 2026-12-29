@@ -23,6 +23,15 @@ describe("scanFile", () => {
     expect(claims.map((entry) => entry.name)).toEqual(["open", "broken", "id"]);
   });
 
+  it("keeps a claim open while its proof script still has a TODO", async () => {
+    const { theorems, claims } = await worker.scanFile(
+      "(claim sketch (Pi ((n Nat)) Nat))\n(define-tactically sketch ((intro n) (exact TODO)))\n" +
+      "(claim done Nat)\n(define-tactically done ((exact 1)))",
+    );
+    expect(theorems.map((entry) => entry.name)).toEqual(["done"]);
+    expect(claims).toEqual([{ name: "sketch", type: "(Π (n Nat) Nat)", kind: "claim", hasTodo: true }]);
+  });
+
   it("finds nothing in an empty source", async () => {
     expect(await worker.scanFile("")).toEqual({ definitions: [], theorems: [], claims: [] });
   });
@@ -90,7 +99,8 @@ describe("a proof session", () => {
     const { success, proofTree: after } = await worker.applyTactic(sessionId, proofTree.root.goal.id, "todo");
     expect(success).toBe(true);
     expect(after.root.completedBy?.displayString).toBe("exact TODO");
-    const { theorems } = await worker.scanFile("(claim a Nat)(define-tactically a ((exact TODO)))");
-    expect(theorems).toHaveLength(1);
+    const { theorems, claims } = await worker.scanFile("(claim a Nat)(define-tactically a ((exact TODO)))");
+    expect(theorems).toHaveLength(0);
+    expect(claims.map((entry) => entry.hasTodo)).toEqual([true]);
   });
 });

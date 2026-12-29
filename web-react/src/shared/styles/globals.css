@@ -511,6 +511,12 @@
   flex-shrink: 0;
 }
 
+.pe-editor-loading {
+  padding: 12px 14px;
+  font-size: 12px;
+  color: var(--pe-muted);
+}
+
 .pe-editor-frame {
   flex: 1;
   display: flex;

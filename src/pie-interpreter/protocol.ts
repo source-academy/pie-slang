@@ -145,6 +145,8 @@ export interface GlobalEntry {
   name: string;
   type: string;
   kind: "definition" | "claim" | "theorem";
+  /** A claim whose proof script checks but still contains TODO. */
+  hasTodo?: boolean;
 }
 
 /** Request to start a proof session. */

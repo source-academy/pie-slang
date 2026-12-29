@@ -37,7 +37,7 @@ export function ProofPicker({
         <optgroup label={`To prove (${claims.length})`}>
           {claims.map((claim) => (
             <option key={claim.name} value={claim.name}>
-              {claim.name}
+              {claim.name}{claim.hasTodo ? " (has TODO)" : ""}
             </option>
           ))}
         </optgroup>

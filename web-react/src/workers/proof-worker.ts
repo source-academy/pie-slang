@@ -188,7 +188,7 @@ export const proofWorkerAPI: ProofWorkerAPI = {
     } = await import("@pie/utils/context");
     const { go } = await import("@pie/types/utils");
     const sugar = await import("@pie/unparser/sugar");
-    const { clearQueue } = await import("@pie/solver/todo-solver");
+    const { clearQueue, todoQueue } = await import("@pie/solver/todo-solver");
 
     // Parse source code
     const astList = schemeParse(sourceCode);
@@ -202,6 +202,7 @@ export const proofWorkerAPI: ProofWorkerAPI = {
     const theorems: GlobalEntry[] = [];
     /** Type of each claim not proved yet. */
     const openClaims = new Map<string, string>();
+    const claimsWithTodo = new Set<string>();
 
     // A declaration that does not check is skipped, and the rest are still
     // listed; the editor reports why. The checker throws some of its errors.
@@ -229,15 +230,23 @@ export const proofWorkerAPI: ProofWorkerAPI = {
         definitions.push({ name: src.name, type: typeOf(ctx, src.name, sugar), kind: "definition" });
         openClaims.delete(src.name);
       } else if (src instanceof DefineTactically) {
+        const todosBefore = todoQueue.length;
         const next = check(() => addDefineTacticallyToContext(ctx, src.name, src.location, src.tactics));
         if (!next) continue;
         ctx = next.context;
+        // The checker accepts TODO in a script, but a proof with a hole is not a proof yet.
+        if (todoQueue.length > todosBefore) {
+          claimsWithTodo.add(src.name);
+          continue;
+        }
         theorems.push({ name: src.name, type: typeOf(ctx, src.name, sugar), kind: "theorem" });
         openClaims.delete(src.name);
       }
     }
 
-    const claims = [...openClaims].map(([name, type]): GlobalEntry => ({ name, type, kind: "claim" }));
+    const claims = [...openClaims].map(([name, type]): GlobalEntry => ({
+      name, type, kind: "claim", ...(claimsWithTodo.has(name) && { hasTodo: true }),
+    }));
     return { definitions, theorems, claims };
   },
 
