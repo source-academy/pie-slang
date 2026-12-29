@@ -142,7 +142,7 @@ The General LLM is DeepSeek. It provides two features:
 
 Without a Tactic LLM server, the General LLM also makes the predictions, with lower accuracy.
 
-**In the app:** create a key at https://platform.deepseek.com/api_keys, open **AI hints** in the top bar and paste the key under **General LLM API Key (DeepSeek)**. It is saved in the browser's `localStorage`.
+**In the app:** create a key at https://platform.deepseek.com/api_keys, open **AI hints** in the top bar and paste the key under **DeepSeek API key**. It is saved in the browser's `localStorage`.
 
 **With environment variables:** copy `web-react/.env.example` to `web-react/.env.local` and fill in what you need. The file explains each variable:
 
@@ -163,7 +163,7 @@ Once the prediction server is running (Docker or native):
 
 1. Open the playground at http://localhost:3000/pie-slang/pie-playground/
 2. Click **AI hints** in the top bar
-3. Set **Tactic LLM Server** to `http://localhost:8000`
+3. Set **Tactic model server** to `http://localhost:8000`
 4. The health indicator turns green when the server is reachable
 
 **Order of hint sources:** Tactic LLM prediction with a General LLM explanation, then the General LLM alone, then rules that match on the shape of the goal.
