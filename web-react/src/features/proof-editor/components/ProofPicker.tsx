@@ -1,60 +1,57 @@
 import type { GlobalEntry } from "@pie/protocol";
 
 interface ProofPickerProps {
-    claims: GlobalEntry[];
-    theorems: GlobalEntry[];
-    selectedClaim: string | null;
-    onSelect: (claimName: string) => void;
+  claims: GlobalEntry[];
+  theorems: GlobalEntry[];
+  selectedClaim: string | null;
+  onSelect: (claimName: string) => void;
+  disabled?: boolean;
 }
 
+/**
+ * Chooses which claim of the source to prove. Claims still open come first;
+ * proved theorems stay selectable so a finished proof can be replayed.
+ */
 export function ProofPicker({
-    claims,
-    theorems,
-    selectedClaim,
-    onSelect,
+  claims,
+  theorems,
+  selectedClaim,
+  onSelect,
+  disabled,
 }: ProofPickerProps) {
-    // Combine and sort? Or keep separate?
-    // Let's keep separate groups for clarity
+  const isEmpty = claims.length === 0 && theorems.length === 0;
 
-    if (claims.length === 0 && theorems.length === 0) {
-        return null;
-    }
+  return (
+    <select
+      id="proof-select"
+      className="pe-select pe-claim-select"
+      value={selectedClaim ?? ""}
+      onChange={(e) => onSelect(e.target.value)}
+      disabled={disabled || isEmpty}
+    >
+      <option value="" disabled>
+        {isEmpty ? "No claims in the source" : "Select a claim…"}
+      </option>
 
-    return (
-        <div className="flex items-center gap-2">
-            <label htmlFor="proof-select" className="text-sm text-muted-foreground">
-                Proof:
-            </label>
-            <select
-                id="proof-select"
-                value={selectedClaim || ""}
-                onChange={(e) => onSelect(e.target.value)}
-                className="h-8 max-w-[200px] rounded border bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-                <option value="" disabled>
-                    Select a proof...
-                </option>
+      {claims.length > 0 && (
+        <optgroup label={`To prove (${claims.length})`}>
+          {claims.map((claim) => (
+            <option key={claim.name} value={claim.name}>
+              {claim.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
 
-                {claims.length > 0 && (
-                    <optgroup label={`Pending Proofs (${claims.length})`}>
-                        {claims.map((claim) => (
-                            <option key={claim.name} value={claim.name}>
-                                ○ {claim.name}
-                            </option>
-                        ))}
-                    </optgroup>
-                )}
-
-                {theorems.length > 0 && (
-                    <optgroup label={`Completed Theorems (${theorems.length})`}>
-                        {theorems.map((theorem) => (
-                            <option key={theorem.name} value={theorem.name}>
-                                ✓ {theorem.name}
-                            </option>
-                        ))}
-                    </optgroup>
-                )}
-            </select>
-        </div>
-    );
+      {theorems.length > 0 && (
+        <optgroup label={`Proved (${theorems.length})`}>
+          {theorems.map((theorem) => (
+            <option key={theorem.name} value={theorem.name}>
+              ✓ {theorem.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
+  );
 }

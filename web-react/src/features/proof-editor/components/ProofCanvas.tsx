@@ -74,6 +74,10 @@ function buildLemmaExpression(
  * The main proof visualization canvas using React Flow.
  * Renders the proof tree with custom goal, tactic, and lemma nodes.
  */
+// Nodes are placed by their top centre so parents and children line up
+// whatever width their content gives them.
+const NODE_ORIGIN: [number, number] = [0.5, 0];
+
 export function ProofCanvas() {
   // Initialize demo data for testing
   useDemoData();
@@ -744,6 +748,7 @@ export function ProofCanvas() {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         nodeTypes={nodeTypes as any}
         edgeTypes={edgeTypes}
+        nodeOrigin={NODE_ORIGIN}
         fitView
         fitViewOptions={{
           padding: 0.2,

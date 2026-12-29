@@ -13,7 +13,6 @@ import { useMetadataStore } from '@/features/proof-editor/store/metadata-store';
 import { setApplyTacticCallback, type ApplyTacticOptions } from '@/features/proof-editor/utils/tactic-callback';
 import { generateProofScript } from '@/features/proof-editor/utils/generate-proof-script';
 import { EXAMPLES } from '@/features/proof-editor/data/examples';
-import { ProofPicker } from '@/features/proof-editor/components/ProofPicker';
 import type { GlobalEntry } from '@pie/protocol';
 
 const SOURCE_COLLAPSED_KEY = 'pie.sourceCollapsed';
@@ -101,7 +100,13 @@ function AppContent() {
 
         // If not valid, or not set, try to select something
         if (!isCurrentStillValid) {
-          if (result.claims.length > 0) {
+          const preferred = useExampleStore.getState().exampleClaim;
+          const isInSource = (name: string) =>
+            result.claims.some(c => c.name === name) ||
+            result.theorems.some(t => t.name === name);
+          if (preferred && isInSource(preferred)) {
+            handleSelectProof(preferred);
+          } else if (result.claims.length > 0) {
             handleSelectProof(result.claims[0].name);
           } else if (result.theorems.length > 0) {
             handleSelectProof(result.theorems[0].name);
@@ -279,13 +284,6 @@ function AppContent() {
           </select>
         </div>
 
-        <ProofPicker
-          claims={foundClaims}
-          theorems={foundTheorems}
-          selectedClaim={selectedProof}
-          onSelect={handleSelectProof}
-        />
-
         {sessionId && (
           <div className="pe-session-chip">
             <span className="chip-dot" />
@@ -323,7 +321,13 @@ function AppContent() {
         </button>
 
         <section className="pe-source">
-          <SourceCodePanel onCollapse={() => setSourcePanelCollapsed(true)} />
+          <SourceCodePanel
+            claims={foundClaims}
+            theorems={foundTheorems}
+            selectedClaim={selectedProof}
+            onSelectClaim={handleSelectProof}
+            onCollapse={() => setSourcePanelCollapsed(true)}
+          />
         </section>
 
         <section className="pe-tactics">

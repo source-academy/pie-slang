@@ -158,6 +158,20 @@
   background-position: right 6px center;
 }
 
+.pe-claim-select {
+  flex: 1;
+  min-width: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: 12.5px;
+  font-family: var(--pe-mono-font);
+}
+
+.pe-select:disabled {
+  color: var(--pe-muted);
+  cursor: default;
+}
+
 .pe-select:focus {
   outline: none;
   border-color: var(--pe-accent);

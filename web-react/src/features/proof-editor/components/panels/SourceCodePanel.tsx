@@ -4,9 +4,16 @@ import { useGeneratedProofScript } from '../../store';
 import { useExampleStore } from '../../store/example-store';
 import { missingPrelude, withPrelude } from '../../data/prelude';
 import { PieSourceEditor } from '../editor/PieSourceEditor';
+import { ProofPicker } from '../ProofPicker';
 import type { Diagnostic } from '@/workers/diagnostics-worker';
+import type { GlobalEntry } from '@pie/protocol';
 
 interface SourceCodePanelProps {
+  claims: GlobalEntry[];
+  theorems: GlobalEntry[];
+  selectedClaim: string | null;
+  /** Starts a proof of the claim, replacing the session in progress. */
+  onSelectClaim: (claimName: string) => void;
   onCollapse?: () => void;
 }
 
@@ -14,27 +21,26 @@ interface SourceCodePanelProps {
  * Source rail: the Pie source in an editor that reports type errors while
  * typing, the claim to prove, and the problems found, each with its line.
  */
-export function SourceCodePanel({ onCollapse }: SourceCodePanelProps) {
+export function SourceCodePanel({
+  claims,
+  theorems,
+  selectedClaim,
+  onSelectClaim,
+  onCollapse,
+}: SourceCodePanelProps) {
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const revealLine = useRef<((line: number, column: number) => void) | null>(null);
 
   const sourceCode = useExampleStore((s) => s.exampleSource ?? '');
-  const claimName = useExampleStore((s) => s.exampleClaim ?? '');
   const setExampleSource = useExampleStore((s) => s.setExampleSource);
-  const setExampleClaim = useExampleStore((s) => s.setExampleClaim);
 
-  const { startSession, isLoading, error, clearError, hasActiveSession } = useProofSession();
+  const { isLoading, error, clearError, hasActiveSession } = useProofSession();
   const generatedScript = useGeneratedProofScript();
 
-  const handleStartProof = useCallback(async () => {
-    if (!sourceCode.trim() || !claimName.trim()) return;
+  const handleSelectClaim = useCallback((claimName: string) => {
     clearError();
-    try {
-      await startSession(sourceCode, claimName);
-    } catch {
-      // The hook keeps the message; the strip below shows it.
-    }
-  }, [sourceCode, claimName, startSession, clearError]);
+    onSelectClaim(claimName);
+  }, [clearError, onSelectClaim]);
 
   const handleRevealLine = useCallback((reveal: (line: number, column: number) => void) => {
     revealLine.current = reveal;
@@ -84,20 +90,19 @@ export function SourceCodePanel({ onCollapse }: SourceCodePanelProps) {
       </div>
 
       <div className="pe-source-claim">
-        <label htmlFor="claim-name">Claim</label>
-        <input
-          id="claim-name"
-          className="pe-input"
-          value={claimName}
-          onChange={(e) => setExampleClaim(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleStartProof()}
-          placeholder="e.g., +zero-identity"
+        <label htmlFor="proof-select">Claim</label>
+        <ProofPicker
+          claims={claims}
+          theorems={theorems}
+          selectedClaim={selectedClaim}
+          onSelect={handleSelectClaim}
           disabled={isLoading}
         />
         <button
           className="pe-btn primary"
-          onClick={handleStartProof}
-          disabled={isLoading || !sourceCode.trim() || !claimName.trim()}
+          onClick={() => selectedClaim && handleSelectClaim(selectedClaim)}
+          disabled={isLoading || !selectedClaim}
+          title="Discard the steps taken and start this proof again"
         >
           {hasActiveSession ? 'Restart' : 'Start proof'}
         </button>

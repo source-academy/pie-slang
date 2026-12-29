@@ -144,6 +144,14 @@ const SCRIPT_TACTIC_NAMES: Partial<Record<TacticType, string>> = {
   elimVec: "elim-Vec",
 };
 
+/**
+ * A tactic's expression is typed into the palette, so the location the
+ * interpreter attaches to its error points into that text, not the source.
+ */
+function withoutExpressionLocation(message: string): string {
+  return message.replace(/\s+at \S+:\d+:\d+\s*$/, "");
+}
+
 function emptyProofTree(): ProofTree {
   return {
     root: {
@@ -897,7 +905,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
       const result = session.proofManager.applyTactic(tactic);
 
       if (result instanceof stop) {
-        const errorMsg = result.message.toString();
+        const errorMsg = withoutExpressionLocation(result.message.toString());
         let errorDetail: ErrorDetail | undefined;
 
         // Parse structured error info from the error message
@@ -1016,7 +1024,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
           isComplete: false,
           currentGoalId: null,
         },
-        error: error instanceof Error ? error.message : String(error),
+        error: withoutExpressionLocation(error instanceof Error ? error.message : String(error)),
       };
     }
   },

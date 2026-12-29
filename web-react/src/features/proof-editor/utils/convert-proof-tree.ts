@@ -80,7 +80,7 @@ export function convertProofTreeToReactFlow(
 
 /**
  * Calculate positions for all nodes in the tree using dagre.
- * Returns a map from node ID to top-left position (React Flow convention).
+ * Returns a map from node ID to the node's top-centre point.
  */
 function calculateTreeLayout(
   root: ProtoGoalNode,
@@ -116,12 +116,13 @@ function calculateTreeLayout(
   collectNodes(root);
   dagre.layout(g);
 
-  // Dagre positions are node centers — convert to top-left for React Flow
+  // Nodes are anchored at their top centre (the canvas sets nodeOrigin), so a node whose
+  // rendered width differs from the estimate still lines up with its parent.
   const positions = new Map<string, { x: number; y: number }>();
   g.nodes().forEach((id) => {
     const n = g.node(id);
     if (n) {
-      positions.set(id, { x: n.x - n.width / 2, y: n.y - n.height / 2 });
+      positions.set(id, { x: n.x, y: n.y - n.height / 2 });
     }
   });
 
@@ -196,7 +197,7 @@ function traverseTree(
       id: tacticId,
       type: "tactic",
       position: tacticPosition,
-      data: {
+        data: {
         kind: "tactic",
         tacticType: node.appliedTactic.tacticType,
         displayName: node.appliedTactic.displayString,
@@ -229,7 +230,7 @@ function traverseTree(
   // Handle completed leaf nodes (completedBy tactic but no children)
   if (node.completedBy && node.children.length === 0) {
     const tacticId = `tactic-completing-${node.goal.id}`;
-    const tacticPosition = {
+    const tacticPosition = positions.get(tacticId) || {
       x: position.x,
       y: position.y + GOAL_HEIGHT + 40,
     };
@@ -238,7 +239,7 @@ function traverseTree(
       id: tacticId,
       type: "tactic",
       position: tacticPosition,
-      data: {
+        data: {
         kind: "tactic",
         tacticType: node.completedBy.tacticType,
         displayName: node.completedBy.displayString,
