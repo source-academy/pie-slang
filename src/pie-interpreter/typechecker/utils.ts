@@ -3,7 +3,15 @@ import { Source } from "../types/source";
 import { Application } from "../types/source";
 import { Core } from "../types/core";
 import { Location } from "../utils/locations";
-import { Context, SerializableContext } from "../utils/context";
+import {
+  bindFree,
+  bindVal,
+  Claim,
+  Context,
+  contextToEnvironment,
+  extendContext,
+  SerializableContext,
+} from "../utils/context";
 import { go, stop, Perhaps, Message } from "../types/utils";
 import { alphaEquiv } from "../utils/alpha-eqv";
 import { readBack } from "../evaluator/utils";
@@ -14,29 +22,43 @@ type What = 'definition'
   | ['binding-site', Core]
   | ['is-type', Core]
   | ['has-type', Core]
-  | ['TODO', SerializableContext, Core, Renaming];
+  | ['TODO', SerializableContext, Core, Renaming, string?];
 
 
-// TODO(#241): Implement PieInfoHook
+// Rebuilds a context from its serialized form. Only free variables, definitions and claims are serialized.
+export function deserializeSerializableContext(serializedCtx: SerializableContext): Context {
+  let ctx: Context = new Map();
+
+  for (const [name, entry] of serializedCtx) {
+    const env = contextToEnvironment(ctx);
+    const type = entry[1].valOf(env);
+
+    if (entry[0] === 'free') {
+      ctx = bindFree(ctx, name, type);
+    } else if (entry[0] === 'def') {
+      ctx = bindVal(ctx, name, type, entry[2].valOf(env));
+    } else {
+      ctx = extendContext(ctx, name, new Claim(type));
+    }
+  }
+
+  return ctx;
+}
 
 export function PieInfoHook(where: Location, what: What): void {
   if (Array.isArray(what) && what[0] === 'TODO') {
-    const [_, serializedCtx, expectedTypeCore, renaming] = what;
+    const [, serializedCtx, expectedTypeCore, renaming, name] = what;
 
-    // Reconstruct the actual Context from SerializableContext
-    // For now, we'll use a simpler approach - just pass empty context
-    // TODO(#241): Properly deserialize SerializableContext to Context
-    const ctx = new Map();
-
-    // Convert Core type to Value for storage
-    const expectedTypeValue = expectedTypeCore.valOf(new Map());
+    const ctx = deserializeSerializableContext(serializedCtx);
+    const expectedTypeValue = expectedTypeCore.valOf(contextToEnvironment(ctx));
 
     // Queue for processing with real objects
     todoQueue.push({
       location: where,
       context: ctx,
       expectedType: expectedTypeValue,
-      renaming: renaming
+      renaming: renaming,
+      name: name
     });
   }
 }
@@ -57,10 +79,9 @@ export function rename(renames: Renaming, x: string): string {
   return rename ? rename : x;
 }
 
-// Function to extend the Renaming list with a new pair
+// The new pair comes last, because an inner binder shadows an outer one of the same name.
 export function extendRenaming(renames: Renaming, from: string, to: string): Renaming {
-  const newRenames = new Map([[from, to], ...renames]);
-  return newRenames;
+  return new Map([...renames, [from, to]]);
 }
 
 // ### Check the form of judgment Γ ⊢ c ≡ c type
@@ -86,7 +107,7 @@ export function convert(ctx: Context, where: Location, type: Value, from: Value,
   } else {
     return new stop(
       where,
-      new Message([`The terms ${from.prettyPrint()} and ${to.prettyPrint()} are not the same ${type.prettyPrint()}.`])
+      new Message([`The terms ${fromE.prettyPrint()} and ${toE.prettyPrint()} are not the same ${type.readBackType(ctx).prettyPrint()}.`])
     );
   }
 }

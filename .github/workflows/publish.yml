@@ -25,9 +25,6 @@ jobs:
       - name: Install dependencies with yarn
         run: yarn install
       
-      - name: Install dependencies with npm
-        run: npm install
-      
       - name: Build
         run: yarn build
       

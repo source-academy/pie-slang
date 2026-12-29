@@ -52,8 +52,8 @@ function browserTodoSolver() {
   };
 }
 
+// The React playground in web-react/ has its own Vite build.
 export default [
-  // Main bundle for distribution
   {
     input: 'src/pie-interpreter/index.ts',
     output: {
@@ -62,125 +62,5 @@ export default [
       sourcemap: true
     },
     plugins: [browserTodoSolver(), stubNodeBuiltins(), typescript(), nodeResolve(), commonjs(), terser()]
-  },
-  // Web worker bundle for the playground
-  {
-    input: 'web/worker-entry.ts',
-    output: {
-      file: 'web/pie-worker-bundle.js',
-      format: 'esm',
-      sourcemap: true
-    },
-    plugins: [
-      browserTodoSolver(),
-      stubNodeBuiltins(), // Stub out Node.js modules before other plugins
-      typescript({
-        tsconfig: false,
-        compilerOptions: {
-          module: 'ESNext',
-          target: 'ES2020',
-          lib: ['ES2022', 'DOM'],
-          sourceMap: true,
-          strict: true,
-          esModuleInterop: true,
-          allowSyntheticDefaultImports: true,
-          skipLibCheck: true,
-          declaration: false,
-          declarationMap: false
-        }
-      }),
-      nodeResolve({
-        browser: true,
-        preferBuiltins: false
-      }),
-      commonjs(),
-      terser()
-    ]
-  },
-  // LSP worker bundle for the web interface (simple version)
-  {
-    input: 'web/lsp/pie-language-server-simple.worker.ts',
-    output: {
-      file: 'web/lsp/pie-lsp-worker-bundle.js',
-      format: 'iife',
-      sourcemap: true
-    },
-    plugins: [
-      browserTodoSolver(),
-      stubNodeBuiltins(), // Stub out Node.js modules before other plugins
-      typescript({
-        tsconfig: false,
-        compilerOptions: {
-          module: 'ESNext',
-          target: 'ES2020',
-          lib: ['ES2022', 'DOM', 'WebWorker'],
-          sourceMap: true,
-          strict: false, // Disable strict for simpler worker
-          esModuleInterop: true,
-          allowSyntheticDefaultImports: true,
-          skipLibCheck: true,
-          declaration: false,
-          declarationMap: false
-        }
-      }),
-      nodeResolve({
-        browser: true,
-        preferBuiltins: false
-      }),
-      commonjs(),
-      terser()
-    ]
-  },
-  // LSP client bundle for the web interface (simple version without monaco-languageclient)
-  {
-    input: 'web/lsp/lsp-client-simple.ts',
-    output: {
-      file: 'web/lsp/lsp-client-bundle.js',
-      format: 'esm',
-      sourcemap: true
-    },
-    plugins: [
-      stubNodeBuiltins(),
-      typescript({
-        tsconfig: false,
-        compilerOptions: {
-          module: 'ESNext',
-          target: 'ES2020',
-          lib: ['ES2022', 'DOM'],
-          sourceMap: true,
-          strict: false, // Disable strict mode for Monaco any types
-          esModuleInterop: true,
-          allowSyntheticDefaultImports: true,
-          skipLibCheck: true,
-          declaration: false,
-          declarationMap: false
-        }
-      }),
-      nodeResolve({
-        browser: true,
-        preferBuiltins: false
-      }),
-      commonjs(),
-      terser()
-    ]
-  },
-  // Main application bundle
-  {
-    input: 'web/app.js',
-    output: {
-      file: 'web/app-bundle.js',
-      format: 'esm',
-      sourcemap: true
-    },
-    plugins: [
-      stubNodeBuiltins(),
-      nodeResolve({
-        browser: true,
-        preferBuiltins: false
-      }),
-      commonjs(),
-      terser()
-    ]
   }
 ];
-  

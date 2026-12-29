@@ -3,8 +3,6 @@ import * as N from "../types/neutral";
 import { HigherOrderClosure } from '../types/utils';
 import { natEqual } from './utils';
 
-//TODO(#242): add else cases and throw errors
-
 /*
   ### Evaluator ###
 
@@ -241,6 +239,17 @@ export function doIndList(target: V.Value, motive: V.Value, base: V.Value, step:
       ),
       doIndList(targetNow.tail, motive, base, step)
     );
+  } else if (targetNow instanceof V.Cons) {
+    return doApp(
+      doApp(
+        doApp(
+          step,
+          targetNow.car
+        ),
+        targetNow.cdr
+      ),
+      doIndList(targetNow.cdr, motive, base, step)
+    );
   } else if (targetNow instanceof V.Neutral) {
     const typeNow = targetNow.type.now();
     if (typeNow instanceof V.List) {
@@ -294,6 +303,15 @@ export function doRecList(target: V.Value, baseType: V.Value, base: V.Value, ste
   } else if (targetNow instanceof V.ListCons) {
     const head = targetNow.head;
     const tail = targetNow.tail;
+    return doApp(
+      doApp(
+        doApp(step, head),
+        tail),
+      doRecList(tail, baseType, base, step)
+    );
+  } else if (targetNow instanceof V.Cons) {
+    const head = targetNow.car;
+    const tail = targetNow.cdr;
     return doApp(
       doApp(
         doApp(step, head),
@@ -711,8 +729,8 @@ export function doIndVec(len: V.Value, vec: V.Value, motive: V.Value, base: V.Va
         ),
         new N.Norm(
           doApp(
-            doApp(motive, new V.Nat()),
-            new V.VecNil
+            doApp(motive, new V.Zero()),
+            new V.VecNil()
           ),
           base),
         new N.Norm(

@@ -23,6 +23,7 @@ export interface Expression {
 /**
  * The namespace for all the atomic node types.
  */
+// eslint-disable-next-line @typescript-eslint/no-namespace -- nodes are referenced as Atomic.X throughout the parser and visitors
 export namespace Atomic {
   // Scheme chapter 1
 
@@ -582,6 +583,7 @@ export namespace Atomic {
  * Eventually, we won't need this namespace, as all the syntactic sugar
  * will be converted by a macro system.
  */
+// eslint-disable-next-line @typescript-eslint/no-namespace -- nodes are referenced as Extended.X throughout the parser and visitors
 export namespace Extended {
   // Scheme chapter 1
 

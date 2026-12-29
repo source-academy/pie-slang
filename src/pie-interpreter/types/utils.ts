@@ -143,7 +143,7 @@ export function goOn<T>( bindings: [PerhapsM<unknown>, () => Perhaps<unknown>][]
       // Propagate a well-formed error if computation returned a stop; otherwise guard against unexpected values
       if (val instanceof stop) {
         // Message has a custom toString; Location should stringify meaningfully as well
-        throw new Error(`Error: ${val.message.toString()} at ${val.where}`);
+        throw new Error(`${val.message.toString()} at ${val.where}`);
       }
       throw new Error(`Internal error: expected go/stop, got ${typeof val}`);
     }

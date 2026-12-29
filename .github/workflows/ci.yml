@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Install dependencies
+        run: yarn install
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Type check the AI proxy
+        run: npx tsc -p proxy
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Test
+        run: yarn test --ci
+
+      - name: Build
+        run: yarn build
+
+      - name: Install playground dependencies
+        working-directory: web-react
+        run: npm install
+
+      - name: Playground lint
+        working-directory: web-react
+        run: npm run lint
+
+      - name: Playground type check and build
+        working-directory: web-react
+        run: npm run build
+
+      - name: Playground tests
+        working-directory: web-react
+        run: npm test

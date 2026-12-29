@@ -2,7 +2,7 @@ import * as V from "../types/value";
 import * as C from '../types/core';
 import * as N from '../types/neutral';
 import { fresh, extractVarNamesFromValue } from '../types/utils';
-import { bindFree, Context, ConstructorTypeBinder, valInContext, contextToEnvironment } from '../utils/context';
+import { bindFree, Context, ConstructorTypeBinder, contextToEnvironment } from '../utils/context';
 import { extendEnvironment } from '../utils/environment';
 import { doApp, doCar, doCdr } from "./evaluator";
 
@@ -45,12 +45,6 @@ import { doApp, doCar, doCdr } from "./evaluator";
   later is used to delay evaluation by constructing a DELAY value
   that contains a DELAY-CLOS closure.
 */
-
-// undelay is used to find the value that is contained in a
-// DELAY-CLOS closure by invoking the evaluator.
-/* export function undelay(c: V.DelayClosure): V.Value {
-  return now(c.expr.valOf(c.env));
-} */
 
 export function natEqual(nat1: V.Value, nat2: V.Value): boolean {
   const nat1Now = nat1.now();
@@ -116,6 +110,11 @@ export function readBack(context: Context, type: V.Value, value: V.Value): C.Cor
     return new C.Cons(
       readBack(context, typeNow.entryType, valueNow.head),
       readBack(context, new V.List(typeNow.entryType), valueNow.tail));
+  } else if (typeNow instanceof V.List
+    && valueNow instanceof V.Cons) {
+    return new C.Cons(
+      readBack(context, typeNow.entryType, valueNow.car),
+      readBack(context, new V.List(typeNow.entryType), valueNow.cdr));
   } else if (typeNow instanceof V.Absurd
     && valueNow instanceof V.Neutral) {
     return new C.The(
@@ -133,7 +132,6 @@ export function readBack(context: Context, type: V.Value, value: V.Value): C.Cor
   } else if (typeNow instanceof V.Vec
     && typeNow.length.now() instanceof V.Add1
     && valueNow instanceof V.VecCons) {
-    const lenNow = typeNow.length.now() as V.Add1;
     return new C.VecCons(
       readBack(context, typeNow.entryType, valueNow.head),
       readBack(

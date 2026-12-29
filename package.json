@@ -17,7 +17,7 @@
     "url": "https://github.com/source-academy/"
   },
   "license": "Apache-2.0",
-  "main": "dist/index.ts",
+  "main": "dist/index.js",
   "files": [
     "dist/index.js"
   ],
@@ -26,23 +26,19 @@
     "url": "git+https://github.com/source-academy/pie-slang.git"
   },
   "devDependencies": {
-    "@babel/core": "^7.26.0",
     "@eslint/js": "^10.0.1",
     "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@rollup/plugin-terser": "^1.0.0",
     "@rollup/plugin-typescript": "^12.1.4",
     "@types/estree": "^1.0.6",
-    "@types/jest": "^29.5.14",
+    "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
-    "babel-jest": "^30.2.0",
     "eslint": "^10.0.2",
     "globals": "^17.1.0",
     "jest": "^30.2.0",
-    "monaco-editor": "^0.55.1",
-    "monaco-languageclient": "^10.2.0",
     "rollup": "^4.46.2",
-    "ts-jest": "^29.2.5",
+    "ts-jest": "^29.4.0",
     "tslib": "^2.8.1",
     "typescript": "^6.0.2",
     "typescript-eslint": "^8.15.0",

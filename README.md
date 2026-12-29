@@ -6,55 +6,75 @@ Implementation of Pie, following [The Little Typer](https://mitpress.mit.edu/978
 
 ## Our Online Playground
 
-We have a [online playground](https://source-academy.github.io/pie-slang/) for you to play with Pie.
-It is still under construction, especially for the language server part, so it might be buggy.
+We have an [online playground](https://source-academy.github.io/pie-slang/) for you to play with Pie.
+It is a proof editor: choose a claim, drag tactics onto its goals, and watch the proof tree grow until every goal is closed. The source is checked as you type, and a finished proof is written back into it as a `define-tactically` script. Optional AI hints suggest the next tactic and explain it.
+
+To run it locally (Node 24):
+
+```bash
+cd web-react
+npm install
+npm run dev
+```
+
+This opens <http://localhost:3000/pie-slang/pie-playground/>.
+
+- [SETUP.md](SETUP.md): the AI models and keys behind the hints.
+- [web-react/ARCHITECTURE.md](web-react/ARCHITECTURE.md): how the playground is built.
+- [proxy/](proxy/README.md): the Cloudflare Worker that keeps the API keys of the public site.
 
 ## Our Language Server
 
 We have published the Pie language server as a VSCode extension, named [pie-lsp](https://marketplace.visualstudio.com/items?itemName=DaoxinLi.pie-lsp&ssr=false#review-details)
 
-## Getting Started
+## Running the Tests
 
-The Pie interpreter needs Node 24 (the version in `.node-version`; see the [Node.js version](https://docs.sourceacademy.org/developer/node-version) page).
+The Pie interpreter needs Node 24 (the version in `.node-version`; see the [Node.js version](https://docs.sourceacademy.org/developer/node-version) page). No other tools are needed: npm comes with Node.
 The language server (`src/language-server`) runs in the Node that VS Code brings, so its `@types/node` follows the oldest VS Code that its `engines.vscode` allows (VS Code 1.103 runs Node 22), not Node 24.
 
-To get started with the Pie interpreter:
+```bash
+git clone https://github.com/source-academy/pie-slang.git
+cd pie-slang
+npm install
+npm test
+```
 
-1. Clone the repository:
+`npm test` runs the full Jest suite, about 2,900 tests, covering the
+interpreter (parser, type checker, evaluator), tactics, named holes, and
+user-defined inductive types. All tests should pass; the run takes about a
+minute.
 
-   ```bash
-   git clone https://github.com/source-academy/pie-slang.git
-   cd pie-slang
-   ```
+To build the distributable bundle (output in `./dist`):
 
-2. Install dependencies:
+```bash
+npm run build
+```
 
-   ```bash
-   yarn install
-   ```
+To try a simple Pie program without installing anything, use the
+[online playground](https://source-academy.github.io/pie-slang/):
 
-3. Build the project:
+```scheme
+(claim identity (-> Nat Nat))
+(define identity (λ (n) n))
+```
 
-   ```bash
-   yarn build
-   ```
+For more about the project, see our wiki pages. To learn the language itself,
+read The Little Typer; the wiki also contains a brief overview.
 
-4. Use conductor: find dist files in `./dist` folder.
+## Tactic Predictor: Theorems, Fine-Tuning, and Evaluation
 
-5. Try a simple Pie program on Source Academy, or the local web interface:
-   ```scheme
-   (claim identity (-> Nat Nat))
-   (define identity (λ (n) n))
-   ```
-   For more information about the project, please visit our wiki pages.
-   To learn more about the language, you may read the book The Little Typer. Our wiki also contains a brief overview of the language.
+The tactic predictor is fine-tuned on proofs written in Pie:
 
-## Running the Frontend Locally
+- **Theorem corpus.** The hand-written theorems and their tactic proofs live under
+  `src/pie-interpreter/__tests__/tactics-math-tactic/` and
+  `src/pie-interpreter/__tests__/tactics-math-complex/`.
+- **Datasets.** `training/` holds the extracted training data
+  (`training-data-clean.jsonl`, `training-data-lora-*.jsonl`) and the held-out
+  test set (`test-proofs.jsonl`, 157 theorems / 706 steps).
+- **Fine-tuning and evaluation.** `training/train.py` fine-tunes a LoRA adapter over
+  a public base model; `training/eval-holdout.ts` and `training/evaluate_offline.py`
+  reproduce the held-out evaluation (see `training/HOLDOUT_EVAL.md`). A
+  `training/Dockerfile` rebuilds the inference image.
 
-Once you have built the project, you can run the frontend locally:
-
-1. Install the `Live Server` extension in VSCode.
-2. Navigate to the web dir
-3. Right click on `index.html` and select `Open with Live Server`.
-
-Caveat: Opening the html file directly in the browser gives rise to cors errors and the editor will not be loaded.
+The fine-tuned LoRA adapter is large and is not stored in this repository; it is
+distributed separately.

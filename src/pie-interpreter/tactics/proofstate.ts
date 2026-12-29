@@ -4,6 +4,8 @@ import { Value } from '../types/value';
 import { Location } from '../utils/locations';
 import { fresh, go, Perhaps } from '../types/utils';
 import { Renaming } from '../typechecker/utils';
+import { sugarType } from '../unparser/sugar';
+import type { AppliedTactic } from '../protocol';
 
 type GoalId = string;
 
@@ -51,6 +53,59 @@ export class Goal {
       `Context:\n  ${contextStr}\n────────────────\nGoal: ${goalStr}` :
       `Goal: ${goalStr}`;
   }
+
+  toSerializable(isComplete: boolean, isCurrent: boolean): SerializableGoal {
+    const contextEntries: SerializableContextEntry[] = Array.from(this.context.entries())
+      .map(([name, binder]) => ({
+        name,
+        type: sugarType(binder.type.readBackType(this.context), this.context)
+      }));
+
+    const typeCore = this.type.readBackType(this.context);
+    const expandedType = typeCore.prettyPrint();
+    const sugaredType = sugarType(typeCore, this.context);
+
+    return {
+      id: this.id,
+      type: sugaredType,
+      expandedType: expandedType !== sugaredType ? expandedType : undefined,
+      contextEntries,
+      isComplete,
+      isCurrent
+    };
+  }
+
+  /**
+   * Serialize the goal with introducedBy tracking.
+   * Context entries not in parentContextNames are marked as introduced by the given tactic.
+   */
+  toSerializableWithIntroducedBy(
+    isComplete: boolean,
+    isCurrent: boolean,
+    parentContextNames: Set<string>,
+    introducingTactic?: string
+  ): SerializableGoal {
+    const contextEntries: SerializableContextEntry[] = Array.from(this.context.entries())
+      .map(([name, binder]) => ({
+        name,
+        type: sugarType(binder.type.readBackType(this.context), this.context),
+        // Mark as introduced if not in parent's context
+        introducedBy: parentContextNames.has(name) ? undefined : introducingTactic
+      }));
+
+    const typeCore = this.type.readBackType(this.context);
+    const expandedType = typeCore.prettyPrint();
+    const sugaredType = sugarType(typeCore, this.context);
+
+    return {
+      id: this.id,
+      type: sugaredType,
+      expandedType: expandedType !== sugaredType ? expandedType : undefined,
+      contextEntries,
+      isComplete,
+      isCurrent
+    };
+  }
 }
 
 export class GoalNode {
@@ -58,6 +113,10 @@ export class GoalNode {
   public parent: GoalNode | null = null;
   public isComplete: boolean = false;
   public childFocusIndex: number = -1;
+  public appliedTactic?: AppliedTactic;  // Tactic that was applied to create children
+  public completedBy?: AppliedTactic;    // Tactic that directly solved this goal (for leaf nodes)
+  // Recomputes child goals whose type depends on the term of an earlier child (the cdr goal of a dependent pair).
+  public refreshChildGoals?: (parent: GoalNode) => void;
   // Term builder: takes child terms and produces the term for this node
   public termBuilder?: TermBuilder;
 
@@ -123,7 +182,28 @@ export class GoalNode {
 
     return null;
   }
+
+  toSerializable(currentGoalId: string | null): SerializableGoalNode {
+    const isCurrent = this.goal.id === currentGoalId;
+
+    // Get parent's context entry names to determine which entries are introduced
+    const parentContextNames = this.parent
+      ? new Set(Array.from(this.parent.goal.context.entries()).map(([name]) => name))
+      : new Set<string>();
+
+    // Get the tactic that created this goal (from parent's appliedTactic)
+    const introducingTactic = this.parent?.appliedTactic?.displayString;
+
+    return {
+      goal: this.goal.toSerializableWithIntroducedBy(this.isComplete, isCurrent, parentContextNames, introducingTactic),
+      children: this.children.map(child => child.toSerializable(currentGoalId)),
+      appliedTactic: this.appliedTactic,
+      completedBy: this.completedBy
+    };
+  }
 }
+
+export type TacticListener = (goal: Goal, tacticStr: string) => void;
 
 export class ProofState {
   public currentGoal: GoalNode;
@@ -131,6 +211,8 @@ export class ProofState {
   private goalIdCounter: number = 0;
   // Track how many subgoal branches are pending (waiting for 'then' blocks)
   public pendingBranches: number = 0;
+  // Optional listener for training data extraction
+  public tacticListener?: TacticListener;
 
   constructor(
     public location: Location,
@@ -215,7 +297,14 @@ export class ProofState {
 
   private nextGoalAux(curParent: GoalNode): GoalNode | null {
     if (curParent.childFocusIndex === -1 || curParent.childFocusIndex >= curParent.children.length - 1) {
-      curParent.isComplete = true;
+      // Only mark parent complete if ALL children are actually complete
+      const allChildrenComplete = curParent.children.length === 0 ||
+        curParent.children.every(child => child.isComplete);
+
+      if (allChildrenComplete) {
+        curParent.isComplete = true;
+      }
+
       if (curParent.parent === null) {
         return null;
       } else {
@@ -223,6 +312,7 @@ export class ProofState {
       }
     } else {
       curParent.childFocusIndex += 1;
+      curParent.refreshChildGoals?.(curParent);
       return curParent.children[curParent.childFocusIndex];
     }
   }
@@ -244,23 +334,82 @@ export class ProofState {
     if (curParent.childFocusIndex === 0) {
       return curParent
     } else {
-      let isBottom = false
       let curNode = curParent.children[curParent.childFocusIndex - 1]
-      while (!isBottom) {
-        if (curNode.childFocusIndex === -1) {
-          isBottom = true
-          return curNode
-        } else {
-          curNode = curNode.children[curNode.childFocusIndex]
-        }
+      while (curNode.childFocusIndex !== -1) {
+        curNode = curNode.children[curNode.childFocusIndex]
       }
-
+      return curNode
     }
-    return null; // Add explicit return for the else branch
+  }
+
+  getProofTreeData(): ProofTreeData {
+    const currentGoalId = this.currentGoal ? this.currentGoal.goal.id : null;
+    return {
+      root: this.goalTree.toSerializable(currentGoalId),
+      isComplete: this.isComplete(),
+      currentGoalId
+    };
+  }
+
+  /**
+   * Set the current goal by its ID.
+   * Used when the user wants to apply a tactic to a specific goal.
+   * Returns true if the goal was found and set, false otherwise.
+   */
+  setCurrentGoalById(goalId: string): boolean {
+    const found = this.findGoalById(this.goalTree, goalId);
+    if (found) {
+      found.parent?.refreshChildGoals?.(found.parent);
+      this.currentGoal = found;
+      return true;
+    }
+    return false;
+  }
+
+  private findGoalById(node: GoalNode, goalId: string): GoalNode | null {
+    if (node.goal.id === goalId) {
+      return node;
+    }
+    for (const child of node.children) {
+      const found = this.findGoalById(child, goalId);
+      if (found) {
+        return found;
+      }
+    }
+    return null;
   }
 }
 
 export interface ProofSummary {
   totalGoals: number;
   completedGoals: number;
+}
+
+// Serializable types for proof tree visualization
+export interface SerializableContextEntry {
+  name: string;
+  type: string;
+  introducedBy?: string;  // Tactic that introduced this variable (if any)
+}
+
+export interface SerializableGoal {
+  id: string;
+  type: string;              // Display type (may be sugared if abbreviations available)
+  expandedType?: string;     // Full expanded type (always the raw pretty-print)
+  contextEntries: SerializableContextEntry[];
+  isComplete: boolean;
+  isCurrent: boolean;
+}
+
+export interface SerializableGoalNode {
+  goal: SerializableGoal;
+  children: SerializableGoalNode[];
+  appliedTactic?: AppliedTactic;
+  completedBy?: AppliedTactic;  // Tactic that directly solved this leaf goal
+}
+
+export interface ProofTreeData {
+  root: SerializableGoalNode;
+  isComplete: boolean;
+  currentGoalId: string | null;
 }
