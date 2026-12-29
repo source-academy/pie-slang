@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useEffect, useState } from "react";
+import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -56,7 +56,8 @@ function miniMapColor(node: Node): string {
  * Renders the proof tree with custom goal, tactic, and lemma nodes.
  */
 export function ProofCanvas({ emptyMessage }: { emptyMessage: string }) {
-  const { screenToFlowPosition, zoomIn, zoomOut, fitView } = useReactFlow();
+  const { screenToFlowPosition, zoomIn, zoomOut, fitView, getViewport, setViewport } = useReactFlow();
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   // The deletion that waits for the user's answer.
   const [deletion, setDeletion] = useState<{
@@ -106,6 +107,24 @@ export function ProofCanvas({ emptyMessage }: { emptyMessage: string }) {
     });
     return () => cancelAnimationFrame(frame);
   }, [sessionId, proofNodeCount, fitView]);
+
+  // The argument form and its error make a goal taller, which can push the
+  // input and its buttons below the canvas.
+  const pendingGoalId = useUIStore((s) => s.pendingTactic?.goalId);
+  const pendingError = nodes.find((n): n is GoalNode => n.id === pendingGoalId && n.type === "goal")?.data.lastTacticError;
+  useEffect(() => {
+    if (!pendingGoalId) return;
+    const frame = requestAnimationFrame(() => {
+      const canvas = canvasRef.current;
+      const goal = canvas?.querySelector(`.react-flow__node[data-id="${CSS.escape(pendingGoalId)}"]`);
+      if (!canvas || !goal) return;
+      const hidden = goal.getBoundingClientRect().bottom + 16 - canvas.getBoundingClientRect().bottom;
+      if (hidden <= 0) return;
+      const { x, y, zoom } = getViewport();
+      void setViewport({ x, y: y - hidden, zoom }, { duration: 200 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingGoalId, pendingError, getViewport, setViewport]);
 
   useEffect(() => {
     setRequestHintCallback(requestHint);
@@ -483,7 +502,7 @@ export function ProofCanvas({ emptyMessage }: { emptyMessage: string }) {
   }, [edges, ghostEdges, hiddenNodeIds]);
 
   return (
-    <div className="relative h-full w-full">
+    <div ref={canvasRef} className="relative h-full w-full">
       <ReactFlow
         nodes={allNodes}
         edges={allEdges}
