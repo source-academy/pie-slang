@@ -6,6 +6,11 @@ on:
     branches:
       - main
 
+# Two pushes in a row must not finish out of order and leave the older build online.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -46,7 +51,7 @@ jobs:
         env:
           VITE_LORA_SERVER_URL: https://rapid-mud-6dea.e1264831.workers.dev
           VITE_GENERAL_LLM_PROXY_URL: https://rapid-mud-6dea.e1264831.workers.dev
-        run: npx vite build
+        run: npm run build
 
       - name: Prepare deployment directory
         run: |
