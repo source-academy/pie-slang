@@ -121,12 +121,12 @@ export function AISettingsPanel({ inModal = false }: AISettingsPanelProps = {}) 
     };
   }, []);
 
-  // Check health on mount if URL is set
+  // On mount only: a URL edited later is checked when it is saved.
   useEffect(() => {
     if (loraServerUrl) {
       checkLoraHealth(loraServerUrl);
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const hasApiKey = !!apiKey || !!generalLlmProxyUrl;
   const hasLoraUrl = !!loraServerUrl;

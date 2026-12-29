@@ -4,7 +4,6 @@ import { nanoid } from "nanoid";
 import {
   type TacticType,
   type TacticParams,
-  type AppliedTactic,
   type Goal,
   type GoalNode as ProtoGoalNode,
   type ProofTree,
@@ -18,6 +17,10 @@ import {
   type ScanFileResponse,
   TACTIC_REQUIREMENTS,
 } from "@pie/protocol";
+import type {
+  ProofTreeData as RawProofTree,
+  SerializableGoalNode as RawGoalNode,
+} from "@pie/tactics/proofstate";
 
 console.log("[ProofWorker] Worker script starting...");
 
@@ -94,12 +97,12 @@ const LORA_REQUEST_TIMEOUT_MS = 180_000;
  * Transform raw proof tree data from ProofManager into protocol-conformant GoalNode.
  * Single implementation — used by both startSession and getProofTree.
  */
-function transformGoalNode(node: any): ProtoGoalNode {
+function transformGoalNode(node: RawGoalNode): ProtoGoalNode {
   const goal: Goal = {
     id: node.goal.id,
     type: node.goal.type,
     expandedType: node.goal.expandedType,
-    context: (node.goal.contextEntries || []).map((e: any): ContextEntry => ({
+    context: node.goal.contextEntries.map((e): ContextEntry => ({
       name: e.name,
       type: e.type,
       introducedBy: e.introducedBy || undefined,
@@ -110,21 +113,21 @@ function transformGoalNode(node: any): ProtoGoalNode {
 
   // Children first, so each node reads its children's result instead of
   // walking its whole subtree again (linear in the size of the tree).
-  const children = (node.children || []).map(transformGoalNode);
-  const isComplete = !!(node.goal?.isComplete || node.completedBy);
+  const children = node.children.map(transformGoalNode);
+  const isComplete = node.goal.isComplete || !!node.completedBy;
 
   return {
     goal,
     children,
-    appliedTactic: node.appliedTactic as AppliedTactic | undefined,
-    completedBy: node.completedBy as AppliedTactic | undefined,
+    appliedTactic: node.appliedTactic,
+    completedBy: node.completedBy,
     isSubtreeComplete:
       isComplete && children.every((child: ProtoGoalNode) => child.isSubtreeComplete),
   };
 }
 
 /** Build a ProofTree from raw ProofManager data. */
-function buildProofTree(rawData: any): ProofTree {
+function buildProofTree(rawData: RawProofTree): ProofTree {
   return {
     root: transformGoalNode(rawData.root),
     isComplete: rawData.isComplete,
@@ -214,7 +217,6 @@ const proofWorkerAPI: ProofWorkerAPI = {
         addDefineTacticallyToContext,
       } = await import("@pie/utils/context");
       const { go, stop } = await import("@pie/types/utils");
-      const { Position } = await import("@scheme/transpiler/types/location");
       const { sugarType } = await import("@pie/unparser/sugar");
       const { clearQueue } = await import("@pie/solver/todo-solver");
 
@@ -722,8 +724,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
               error: "exact tactic requires an expression parameter",
             };
           }
-          const exactTerm = Parser.parsePie(params.expression);
-          tactic = new tactics.ExactTactic(loc, exactTerm);
+          tactic = new tactics.ExactTactic(loc, Parser.parsePie(params.expression));
           break;
 
         case "exists":
@@ -747,10 +748,9 @@ const proofWorkerAPI: ProofWorkerAPI = {
               error: "exists tactic requires an expression parameter",
             };
           }
-          const existsValue = Parser.parsePie(params.expression);
           tactic = new tactics.ExistsTactic(
             loc,
-            existsValue,
+            Parser.parsePie(params.expression),
             params.variableName,
           );
           break;
@@ -926,10 +926,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
                 const typeStr = binding.type.readBackType(ctx).prettyPrint();
                 if (typeStr.startsWith("(Π") || typeStr.startsWith("(Pi")) {
                   // Count Pi-type parameters
-                  let paramCount = 0;
-                  const piRegex = /\(Π\b|\(Pi\b/g;
-                  let m;
-                  while ((m = piRegex.exec(typeStr)) !== null) paramCount++;
+                  const paramCount = typeStr.match(/\((?:Π|Pi)(?=\s)/g)?.length ?? 0;
                   errorDetail = {
                     kind: "pi-type-hint",
                     lemmaName: exprName,
@@ -1370,7 +1367,7 @@ async function fetchAndValidateLoraPrediction(
   //    Full type-checking (dry-run) would require cloning the proof state,
   //    which ProofManager doesn't support. Parse validation catches most
   //    LoRA errors (malformed output, unknown tactic names).
-  let validated = false;
+  let validated: boolean;
   try {
     const { schemeParse, Parser } = await import("@pie/parser/parser");
 

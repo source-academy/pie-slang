@@ -298,7 +298,7 @@ export const useProofStore = create<ProofStore>()(
         const { manualPositions } = get();
 
         // Preserve existing lemma nodes or create new ones from theorems
-        let lemmaNodes: ProofNode[] = [];
+        let lemmaNodes: ProofNode[];
         if (theorems) {
           lemmaNodes = theorems.map((thm, index) => {
             // Find existing position if any

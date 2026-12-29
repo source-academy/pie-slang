@@ -12,6 +12,7 @@ import { useExampleStore } from '@/features/proof-editor/store/example-store';
 import { useMetadataStore } from '@/features/proof-editor/store/metadata-store';
 import { setApplyTacticCallback, type ApplyTacticOptions } from '@/features/proof-editor/utils/tactic-callback';
 import { generateProofScript } from '@/features/proof-editor/utils/generate-proof-script';
+import { chooseClaim } from '@/features/proof-editor/utils/choose-claim';
 import { EXAMPLES } from '@/features/proof-editor/data/examples';
 import type { GlobalEntry } from '@pie/protocol';
 
@@ -92,27 +93,11 @@ function AppContent() {
         setFoundTheorems(result.theorems);
         prevFoundClaimsRef.current = result.claims;
 
-        // Check if the currently selected proof is still in the file
-        const isCurrentStillValid =
-          selectedProof &&
-          (result.claims.some(c => c.name === selectedProof) ||
-            result.theorems.some(t => t.name === selectedProof));
-
-        // If not valid, or not set, try to select something
-        if (!isCurrentStillValid) {
-          const preferred = useExampleStore.getState().exampleClaim;
-          const isInSource = (name: string) =>
-            result.claims.some(c => c.name === name) ||
-            result.theorems.some(t => t.name === name);
-          if (preferred && isInSource(preferred)) {
-            handleSelectProof(preferred);
-          } else if (result.claims.length > 0) {
-            handleSelectProof(result.claims[0].name);
-          } else if (result.theorems.length > 0) {
-            handleSelectProof(result.theorems[0].name);
-          } else {
-            setSelectedProof(null);
-          }
+        const chosen = chooseClaim(result, selectedProof, useExampleStore.getState().exampleClaim);
+        if (chosen === null) {
+          setSelectedProof(null);
+        } else if (chosen !== selectedProof) {
+          handleSelectProof(chosen);
         }
       });
     }, 500); // 500ms debounce
@@ -203,7 +188,9 @@ function AppContent() {
 
     // Remove existing define-tactically block for this proof
     let currentSource = exampleSource;
-    const defineRegex = new RegExp(`\\(\\s*define-tactically\\s+${selectedProof}\\b`);
+    // A Pie name can contain regex operators, as in 0+n=n.
+    const namePattern = `${selectedProof.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\s()])`;
+    const defineRegex = new RegExp(`\\(\\s*define-tactically\\s+${namePattern}`);
     let dMatch = currentSource.match(defineRegex);
     while (dMatch) {
       let parens = 0;
@@ -226,8 +213,8 @@ function AppContent() {
     }
 
     // Insert new define-tactically block
-    let newSource = '';
-    const claimRegex = new RegExp(`\\(\\s*claim\\s+${selectedProof}\\b`);
+    let newSource: string;
+    const claimRegex = new RegExp(`\\(\\s*claim\\s+${namePattern}`);
     const cMatch = currentSource.match(claimRegex);
     if (!cMatch) {
       newSource = currentSource + '\n\n' + scriptStr + '\n';

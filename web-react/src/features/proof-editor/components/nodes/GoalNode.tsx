@@ -304,8 +304,6 @@ export const GoalNode = memo(function GoalNode({
   const newEntries = data.context.filter((e) => e.isNew);
   const totalBindings = data.context.length;
 
-  // Further split into Global (definitions) vs Local (proof-introduced)
-  const globalEntries = data.context.filter((e) => e.origin === "definition" || e.origin === "inherited");
   const localEntries = data.context.filter((e) => e.origin !== "definition" && e.origin !== "inherited");
 
   const handleGoalClick = (e: React.MouseEvent) => {

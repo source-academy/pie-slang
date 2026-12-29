@@ -5,7 +5,6 @@ import type {
   GoalNode,
   TacticNode,
   GoalNodeData,
-  TacticParameters,
   ContextEntry,
 } from "../store/types";
 import type {
@@ -16,7 +15,7 @@ import type {
 import { nanoid } from "nanoid";
 
 // Node size estimates (dagre needs dimensions upfront)
-const GOAL_WIDTH = 220;
+export const GOAL_WIDTH = 220;
 const GOAL_HEIGHT = 130;
 const GOAL_CHARS_PER_LINE = 24;
 
@@ -24,13 +23,13 @@ const GOAL_CHARS_PER_LINE = 24;
  * The height a goal node will render at, near enough for the layout to keep
  * nodes apart: a row per hypothesis and a line per stretch of the goal type.
  */
-function estimateGoalHeight(goal: ProtoGoalNode["goal"]): number {
+export function estimateGoalHeight(goal: ProtoGoalNode["goal"]): number {
   const hypotheses = goal.context.filter((entry) => entry.introducedBy).length;
   const typeLines = Math.max(1, Math.ceil(goal.type.length / GOAL_CHARS_PER_LINE));
   return 70 + (hypotheses > 0 ? 14 + hypotheses * 22 : 0) + typeLines * 20;
 }
-const TACTIC_WIDTH = 160;
-const TACTIC_HEIGHT = 52;
+export const TACTIC_WIDTH = 160;
+export const TACTIC_HEIGHT = 52;
 
 interface ConversionResult {
   nodes: ProofNode[];
@@ -201,7 +200,7 @@ function traverseTree(
         kind: "tactic",
         tacticType: node.appliedTactic.tacticType,
         displayName: node.appliedTactic.displayString,
-        parameters: node.appliedTactic.params as TacticParameters,
+        parameters: { ...node.appliedTactic.params },
         status: "applied",
         connectedGoalId: node.goal.id,
       },
@@ -243,7 +242,7 @@ function traverseTree(
         kind: "tactic",
         tacticType: node.completedBy.tacticType,
         displayName: node.completedBy.displayString,
-        parameters: node.completedBy.params as TacticParameters,
+        parameters: { ...node.completedBy.params },
         status: "applied",
         connectedGoalId: node.goal.id,
       },

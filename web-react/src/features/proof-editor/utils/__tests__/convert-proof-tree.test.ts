@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { convertProofTreeToReactFlow } from "../convert-proof-tree";
+import {
+  convertProofTreeToReactFlow,
+  estimateGoalHeight,
+  GOAL_WIDTH,
+  TACTIC_HEIGHT,
+  TACTIC_WIDTH,
+} from "../convert-proof-tree";
+import type { GoalNode } from "../../store/types";
 import type { ProofTree, GoalNode as ProtoGoalNode, AppliedTactic } from "@pie/protocol";
 
 function makeGoal(id: string, isComplete = false, isCurrent = false): ProtoGoalNode["goal"] {
@@ -119,27 +126,78 @@ describe("convertProofTreeToReactFlow", () => {
     expect(g3!.data.status).toBe("todo");
   });
 
-  it("produces non-overlapping layout positions", () => {
-    const tree: ProofTree = {
-      root: {
-        goal: makeGoal("g0"),
-        children: [
-          { goal: makeGoal("g1"), children: [] },
-          { goal: makeGoal("g2"), children: [] },
-          { goal: makeGoal("g3"), children: [] },
-        ],
-        appliedTactic: appliedTactic("elimNat", "elim-Nat n"),
-      },
-      isComplete: false,
-      currentGoalId: "g1",
-    };
+  it("hides the claim under proof but keeps other definitions", () => {
+    const root: ProtoGoalNode = { goal: makeGoal("g0"), children: [] };
+    root.goal.context = [
+      { name: "+", type: "(-> Nat Nat Nat)" },
+      { name: "thm", type: "(-> Nat Nat)" },
+      { name: "n", type: "Nat", introducedBy: "intro n" },
+    ];
+    const { nodes } = convertProofTreeToReactFlow({ root, isComplete: false, currentGoalId: "g0" }, "thm");
 
-    const { nodes } = convertProofTreeToReactFlow(tree);
-    const goalNodes = nodes.filter((n) => n.type === "goal" && n.id !== "g0");
-
-    // All child goals should have distinct x positions
-    const xPositions = goalNodes.map((n) => n.position.x);
-    const uniqueX = new Set(xPositions);
-    expect(uniqueX.size).toBe(xPositions.length);
+    const context = (nodes[0] as GoalNode).data.context;
+    expect(context.map((entry) => entry.name)).toEqual(["+", "n"]);
+    expect(context.map((entry) => entry.origin === "definition")).toEqual([true, false]);
   });
+});
+
+describe("layout", () => {
+  const leaf = (id: string, tactic?: string): ProtoGoalNode => ({
+    goal: makeGoal(id, !!tactic),
+    children: [],
+    completedBy: tactic ? appliedTactic("exact", tactic) : undefined,
+  });
+  const branch = (id: string, ...children: ProtoGoalNode[]): ProtoGoalNode => ({
+    goal: makeGoal(id),
+    children,
+    appliedTactic: appliedTactic("elimNat", "elim-Nat n"),
+  });
+
+  const siblings = branch("g0", leaf("g1"), leaf("g2"), leaf("g3"));
+  const uneven = branch(
+    "g0",
+    leaf("g1", "exact 0"),
+    branch("g2", branch("g3", branch("g4", leaf("g5"), leaf("g6")), leaf("g7", "exact 1"))),
+  );
+  const tall = branch("g0", leaf("g1", "exact 0"), leaf("g2"));
+  tall.children[0].goal.type = "(= Nat n m) ".repeat(20);
+  tall.children[0].goal.context = ["a", "b", "c"].map((name) => ({ name, type: "Nat", introducedBy: "intro" }));
+
+  function layout(root: ProtoGoalNode) {
+    const goals = new Map<string, ProtoGoalNode["goal"]>();
+    (function collect(node: ProtoGoalNode) {
+      goals.set(node.goal.id, node.goal);
+      node.children.forEach(collect);
+    })(root);
+
+    const { nodes, edges } = convertProofTreeToReactFlow({ root, isComplete: false, currentGoalId: null });
+    // A position is the top centre of its node.
+    const boxes = nodes.map(({ id, type, position }) => {
+      const width = type === "goal" ? GOAL_WIDTH : TACTIC_WIDTH;
+      const height = type === "goal" ? estimateGoalHeight(goals.get(id)!) : TACTIC_HEIGHT;
+      return { id, centre: position.x, left: position.x - width / 2, right: position.x + width / 2, top: position.y, bottom: position.y + height };
+    });
+    return { boxes, edges };
+  }
+
+  it.each([["siblings", siblings], ["an uneven tree", uneven], ["a tall goal", tall]])(
+    "keeps the nodes of %s apart", (_name, root) => {
+      const { boxes } = layout(root);
+      for (const a of boxes) {
+        for (const b of boxes) {
+          if (a.id >= b.id) continue;
+          const overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          expect(overlap, `${a.id} overlaps ${b.id}`).toBe(false);
+        }
+      }
+    });
+
+  it.each([["siblings", siblings], ["an uneven tree", uneven]])(
+    "centres each tactic of %s under its goal", (_name, root) => {
+      const { boxes, edges } = layout(root);
+      const centre = (id: string) => boxes.find((box) => box.id === id)!.centre;
+      for (const edge of edges.filter((e) => e.data?.kind === "goal-to-tactic")) {
+        expect(centre(edge.target)).toBeCloseTo(centre(edge.source));
+      }
+    });
 });

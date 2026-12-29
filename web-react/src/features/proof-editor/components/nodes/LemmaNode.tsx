@@ -31,7 +31,6 @@ export function extractParameters(typeString: string): string[] {
  * - Output handle connects to goals for direct application
  */
 export const LemmaNode = memo(function LemmaNode({
-  id,
   data,
   selected,
 }: NodeProps<LemmaNodeType>) {

@@ -280,8 +280,7 @@ export function ProofCanvas() {
         const expression = buildLemmaExpression(lemmaNode, tempEdges, state.nodes);
 
         const tacticType = tacticNode.data.tacticType;
-        let newParams = { ...tacticNode.data.parameters };
-        newParams.expression = expression;
+        const newParams = { ...tacticNode.data.parameters, expression };
 
         updateNode(tacticNode.id, {
           parameters: newParams,
