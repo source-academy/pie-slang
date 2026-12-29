@@ -530,18 +530,6 @@ export function varType(ctx: Context, where: Location, x: string): Perhaps<Value
 
 // Function to bind a free variable in a context
 export function bindFree(ctx: Context, varName: string, tv: Value): Context {
-  if (ctx.has(varName)) {
-    // CHANGE: REMOVE ctx LOOP AFTER FIXING THE BUG
-    for (const [x,] of ctx) {
-      if (x === varName) {
-        //console.log(`binding ${varName} to ${binder}`);
-        return extendContext(ctx, varName, new Free(tv));
-      }
-    }
-    throw new Error(`
-      ${varName} is already bound in ${JSON.stringify(ctx)}
-    `);
-  }
   return extendContext(ctx, varName, new Free(tv));
 }
 

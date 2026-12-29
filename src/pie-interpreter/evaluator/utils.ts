@@ -46,12 +46,6 @@ import { doApp, doCar, doCdr } from "./evaluator";
   that contains a DELAY-CLOS closure.
 */
 
-// undelay is used to find the value that is contained in a
-// DELAY-CLOS closure by invoking the evaluator.
-/* export function undelay(c: V.DelayClosure): V.Value {
-  return now(c.expr.valOf(c.env));
-} */
-
 export function natEqual(nat1: V.Value, nat2: V.Value): boolean {
   const nat1Now = nat1.now();
   const nat2Now = nat2.now();
