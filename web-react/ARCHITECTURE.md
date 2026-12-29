@@ -6,7 +6,7 @@ The Pie proof editor frontend is a React + Vite application that provides a visu
 
 - **React 18** + **TypeScript** — UI framework
 - **@xyflow/react (React Flow) v12** — Graph-based canvas for proof tree visualization
-- **Zustand 5** + **Immer** — State management (7 stores)
+- **Zustand 5** + **Immer** — State management (6 stores)
 - **dagre** — Layout of the proof tree
 - **Monaco** (`@monaco-editor/react`) — Source editor
 - **Comlink** — Web Worker RPC (interpreter runs off-main-thread)
@@ -36,13 +36,12 @@ All stores are in `src/features/proof-editor/store/`:
 
 | Store | Responsibility |
 |-------|---------------|
-| **proof-store** | Proof canvas state: React Flow nodes/edges, positions, branch collapse, undo/redo snapshots. The single source of truth for what's displayed on canvas. |
+| **proof-store** | Proof canvas state: React Flow nodes/edges, positions, branch collapse. The single source of truth for what's displayed on canvas. |
 | **hint-store** | Progressive hint system: manages hint requests, ghost tactic nodes, hint level progression (category → tactic → full). |
-| **metadata-store** | Session metadata: global context (definitions, theorems), claim name, source code. Shared across all hook instances. |
-| **ui-store** | Transient UI state: selected node, drag state, hover targets, delete confirmation dialog. |
+| **metadata-store** | The definitions and theorems the last scan found in the source, for the library. |
+| **ui-store** | The selected node. |
 | **goal-description-store** | Cached AI-generated goal descriptions with loading/error states per goal ID. |
 | **example-store** | Selected example proof data (source code, claim name) for the proof picker. |
-| **history-store** | Separate history with `canUndo`/`canRedo`, read by `useKeyboardShortcuts`. The snapshots themselves are saved in **proof-store**. |
 
 ### Data Flow: Worker → Store → Canvas
 
@@ -56,6 +55,8 @@ User applies tactic
   → convertProofTreeToReactFlow() (pure transform)
   → React Flow renders nodes/edges
 ```
+
+Goal IDs repeat across proofs. State keyed by goal ID (hints, translations, positions) is therefore cleared when a session starts, and an answer that arrives after its session was replaced is dropped.
 
 Key principle: **the worker is the source of truth** for proof state. The frontend never mutates proof logic — it only transforms worker output into visual representation.
 
@@ -131,7 +132,8 @@ cd web-react && npx vitest run     # Run all frontend tests
 Test categories:
 - **Unit tests** — Pure functions: tree conversion and layout, script generation, claim choice, diagnostics
 - **Content tests** — Every example and the prelude type check
-- **Store tests** — Zustand store behavior (sync, delete cascade, undo/redo)
+- **Store tests** — Zustand store behavior (sync, positions, branch collapse)
+- **Worker and session tests** — `proof-worker.ts` called directly, and `useProofSession` with a mocked worker
 - **Architecture tests** — Enforce no banned imports, tactic list completeness
 
 ## Directory Structure
@@ -143,14 +145,13 @@ web-react/src/
 │   └── proof-editor/
 │       ├── components/     # React components (canvas, nodes, panels)
 │       │   ├── editor/     # PieSourceEditor (Monaco)
-│       │   ├── modals/     # DeleteConfirmModal
 │       │   ├── nodes/      # GoalNode, TacticNode, GhostTacticNode, LemmaNode
 │       │   └── panels/     # SourceCodePanel, TacticPalette, DetailPanel, AISettingsPanel
 │       ├── data/           # Tactic catalog, examples, prelude
-│       ├── hooks/          # useProofSession, useHintSystem, useKeyboardShortcuts
+│       ├── hooks/          # useProofSession, useHintSystem
 │       ├── lib/            # Goal translation
 │       ├── store/          # Zustand stores
-│       └── utils/          # Pure transforms (convert-proof-tree, generate-proof-script, choose-claim)
+│       └── utils/          # Pure transforms (convert-proof-tree, generate-proof-script, insert-proof-script, choose-claim)
 ├── shared/lib/             # Worker client setup
 └── workers/                # Web Workers (proof, diagnostics)
 ```

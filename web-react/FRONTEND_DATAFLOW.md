@@ -15,9 +15,8 @@
 - [Stage 8: triggerApplyTactic Callback](#stage-8-triggerapplytactic-callback)
 - [Stage 9: Wire Connection (onConnect)](#stage-9-wire-connection)
 - [Stage 10: AI Hint Flow](#stage-10-ai-hint-flow)
-- [Stage 11: Undo/Redo](#stage-11-undoredo)
-- [Stage 12: Subtree Collapse](#stage-12-subtree-collapse)
-- [Stage 13: Proof Script Generation](#stage-13-proof-script-generation)
+- [Stage 11: Subtree Collapse](#stage-11-subtree-collapse)
+- [Stage 12: Proof Script Generation](#stage-12-proof-script-generation)
 
 ---
 
@@ -67,7 +66,8 @@ startSession(sourceCode, claimName)
   → Worker: parse source → build Context → ProofManager.startProof()
   → Returns StartSessionResponse { sessionId, proofTree, globalContext, claimType }
   → proof-store.syncFromWorker(proofTree, sessionId, claimName, theorems)
-  → metadata-store: setGlobalContext(), setClaimName(), setSourceCode()
+  → hint-store, goal-description-store and the selection are cleared: goal IDs repeat across proofs
+  → proofWorker.closeSession(previous sessionId)
 ```
 
 ## Stage 5: syncFromWorker
@@ -80,7 +80,7 @@ The pure function `convertProofTreeToReactFlow(proofTree)` transforms the protoc
    - If `appliedTactic` exists → create `TacticNode` + edges to children
    - If `completedBy` exists → create completing `TacticNode`
 3. **Merge with existing state** — Preserve manual positions, lemma nodes, custom edges
-4. **Auto-collapse** — Collapse completed subtrees (if enabled)
+4. **Auto-collapse** — Collapse the subtrees this step completed
 
 ## Stage 6: React Flow Rendering
 
@@ -95,10 +95,9 @@ Edges connect goals → tactics → subgoals in a tree layout.
 ## Stage 7: Drag & Drop Tactic
 
 1. User drags tactic from `TacticPalette`
-2. `ui-store.setDraggingTactic(tacticType)` highlights valid drop targets
-3. User drops on a `GoalNode`
-4. If tactic needs parameters → show parameter dialog
-5. Call `triggerApplyTactic(goalId, tacticType, params)`
+2. User drops on a `GoalNode`
+3. If tactic needs parameters → show parameter dialog
+4. Call `triggerApplyTactic(goalId, tacticType, params)`
 
 ## Stage 8: triggerApplyTactic Callback
 
@@ -116,8 +115,9 @@ triggerApplyTactic(goalId, tacticType, params)
 Users can also apply tactics by connecting nodes via drag-wires:
 - **Goal → Tactic** — `goal-to-tactic` edge
 - **Tactic → Goal** — `tactic-to-goal` edge (subgoal)
-- **Lemma → Tactic** — `lemma-to-tactic` edge (for `apply`)
-- **Context var → Tactic** — `context-to-tactic` edge (for elimination)
+- **Lemma → Tactic** — `lemma-to-tactic` edge; the lemma becomes the tactic's expression (`apply`, `exact`, `rewrite`, …)
+- **Context var → Tactic** — `context-to-tactic` edge; the variable becomes the target of an elimination, or the expression
+- **Goal ↔ Lemma** — `goal-to-lemma` or `lemma-to-goal` edge; tries `exact` with the lemma
 
 ## Stage 10: AI Hint Flow
 
@@ -147,21 +147,14 @@ Progressive levels: category → tactic → full (with params)
 
 ```
 User clicks translate button (globe icon) on a GoalNode
-  → GoalNode.handleTranslateClick()
+  → fetchGoalDescription(goalId, goal, llm)
   → describeGoalBrowser(...) → General LLM (DeepSeek), directly or through the proxy
   → goal-description-store.setDescription(nodeId, text)
   → GoalNode toggles display: Pie syntax ↔ natural language
   → Cached per nodeId — subsequent clicks toggle without re-fetching
 ```
 
-## Stage 11: Undo/Redo
-
-- `saveSnapshot()` — Captures current `{ nodes, edges }` before mutations
-- `undo()` / `redo()` — Navigate snapshot history
-- `deleteTacticCascade()` auto-saves before deleting
-- Keyboard: Ctrl+Z / Ctrl+Shift+Z
-
-## Stage 12: Subtree Collapse
+## Stage 11: Subtree Collapse
 
 Completed subtrees auto-collapse to reduce visual clutter:
 - `collapsedBranches: Set<string>` in proof-store tracks collapsed goal IDs
@@ -169,7 +162,7 @@ Completed subtrees auto-collapse to reduce visual clutter:
 - Users can toggle collapse via goal node controls
 - `expandAllBranches()` resets all collapse state
 
-## Stage 13: Proof Script Generation
+## Stage 12: Proof Script Generation
 
 ```
 generateProofScript(proofTree, claimName)
@@ -179,7 +172,7 @@ generateProofScript(proofTree, claimName)
   → Uses AppliedTactic.displayString for tactic text
 ```
 
-Available via `useGeneratedProofScript()` selector on proof-store.
+Available via `useGeneratedProofScript()` selector on proof-store. When a proof is finished, and on **Export proof**, `insertProofScript` puts the script after its claim in the source, in place of an earlier proof.
 
 ---
 
