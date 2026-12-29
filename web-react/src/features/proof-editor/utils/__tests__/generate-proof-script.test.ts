@@ -44,9 +44,9 @@ describe("generateProofScript", () => {
       currentGoalId: null,
     };
 
-    const script = generateProofScript(tree, "my-thm");
-    expect(script).toContain("(intro n)");
-    expect(script).toContain("(exact n)");
+    expect(generateProofScript(tree, "my-thm")).toBe(
+      ["(define-tactically my-thm", "  ((intro n)", "   (exact n)))"].join("\n"),
+    );
   });
 
   it("generates branching proof with then blocks", () => {
@@ -71,11 +71,16 @@ describe("generateProofScript", () => {
       currentGoalId: null,
     };
 
-    const script = generateProofScript(tree, "ind-thm");
-    expect(script).toContain("(elim-Nat n)");
-    expect(script).toContain("(then");
-    expect(script).toContain("(exact zero)");
-    expect(script).toContain("(exact (add1 n-1))");
+    expect(generateProofScript(tree, "ind-thm")).toBe(
+      [
+        "(define-tactically ind-thm",
+        "  ((elim-Nat n)",
+        "   (then",
+        "     (exact zero))",
+        "   (then",
+        "     (exact (add1 n-1)))))",
+      ].join("\n"),
+    );
   });
 
   it("adds placeholder comment for incomplete branches", () => {
@@ -92,7 +97,17 @@ describe("generateProofScript", () => {
       currentGoalId: "g1",
     };
 
-    const script = generateProofScript(tree, "wip-thm");
-    expect(script).toContain("; TODO: complete this branch");
+    expect(generateProofScript(tree, "wip-thm")).toBe(
+      [
+        "(define-tactically wip-thm",
+        "  ((elim-Nat n)",
+        "   (then",
+        "     ; TODO: complete this branch",
+        "   )",
+        "   (then",
+        "     ; TODO: complete this branch",
+        "   )))",
+      ].join("\n"),
+    );
   });
 });

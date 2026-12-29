@@ -530,9 +530,6 @@ export function ProofCanvas({ emptyMessage }: { emptyMessage: string }) {
           animated: false,
         }}
         connectionLineStyle={EDGE_STYLE}
-        proOptions={{
-          hideAttribution: true,
-        }}
       >
         <Background color="var(--pe-line)" gap={16} />
 
