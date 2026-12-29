@@ -7,7 +7,21 @@ Implementation of Pie, following [The Little Typer](https://mitpress.mit.edu/978
 ## Our Online Playground
 
 We have an [online playground](https://source-academy.github.io/pie-slang/) for you to play with Pie.
-It is still under construction, especially for the language server part, so it might be buggy.
+It is a proof editor: choose a claim, drag tactics onto its goals, and watch the proof tree grow until every goal is closed. The source is checked as you type, and a finished proof is written back into it as a `define-tactically` script. Optional AI hints suggest the next tactic and explain it.
+
+To run it locally (Node 24):
+
+```bash
+cd web-react
+npm install
+npm run dev
+```
+
+This opens <http://localhost:3000/pie-slang/pie-playground/>.
+
+- [SETUP.md](SETUP.md): the AI models and keys behind the hints.
+- [web-react/ARCHITECTURE.md](web-react/ARCHITECTURE.md): how the playground is built.
+- [proxy/](proxy/README.md): the Cloudflare Worker that keeps the API keys of the public site.
 
 ## Our Language Server
 
@@ -25,9 +39,9 @@ npm install
 npm test
 ```
 
-`npm test` runs the full Jest suite: 80 suites, about 2,800 tests, covering the
+`npm test` runs the full Jest suite, about 2,900 tests, covering the
 interpreter (parser, type checker, evaluator), tactics, named holes, and
-user-defined inductive types. All tests should pass; the run takes well under a
+user-defined inductive types. All tests should pass; the run takes about a
 minute.
 
 To build the distributable bundle (output in `./dist`):

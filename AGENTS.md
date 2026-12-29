@@ -6,11 +6,12 @@ Use the scripts in `package.json`. The repository uses Yarn (no lockfile is comm
 
 * Build: `yarn build` (Rollup; the output in `dist/` is what Source Academy loads).
 * Type check: `npx tsc --noEmit` (the interpreter and the parser; the language server and the playground have their own configs).
-* Test: `yarn test` (Jest, about 2,800 tests, about 90 seconds).
+* Test: `yarn test` (Jest, about 2,900 tests, about a minute).
 * Lint: `yarn lint` (ESLint over `src/`) reports no errors; keep it that way. Warnings remain. `yarn lint:fix` fixes only the fixable ones.
-* The playground is in `web-react/` with its own `package.json` (no lockfile is committed): `npm install`, `npm run build` (type check and Vite build), `npm test` (Vitest).
+* The playground is in `web-react/` with its own `package.json` (no lockfile is committed): `npm install`, `npm run build` (type check and Vite build), `npm test` (Vitest), `npm run lint` (no errors; warnings remain).
 * The language server in `src/language-server` runs in the Node of VS Code, not Node 24; its `@types/node` follows the oldest supported VS Code (see the README).
-* CI (`ci.yml`) runs the type check, the lint, the tests and both builds on every pull request. `publish.yml` publishes to npm; `deploy-github-pages.yml` deploys the evaluator bundle and the playground.
+* The AI proxy is in `proxy/`: `npx tsc -p proxy` checks its types; its tests run with the root suite.
+* CI (`ci.yml`) runs the type checks, the lint, the tests and both builds on every pull request. `publish.yml` publishes to npm; `deploy-github-pages.yml` deploys the evaluator bundle and the playground.
 
 ## Comments
 

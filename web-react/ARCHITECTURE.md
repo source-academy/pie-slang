@@ -7,9 +7,28 @@ The Pie proof editor frontend is a React + Vite application that provides a visu
 - **React 18** + **TypeScript** — UI framework
 - **@xyflow/react (React Flow) v12** — Graph-based canvas for proof tree visualization
 - **Zustand 5** + **Immer** — State management (7 stores)
+- **dagre** — Layout of the proof tree
+- **Monaco** (`@monaco-editor/react`) — Source editor
 - **Comlink** — Web Worker RPC (interpreter runs off-main-thread)
 - **Vite 6** — Build tool with custom alias plugin for `@pie/*` imports
 - **Vitest** — Test runner (extends Vite config)
+
+## Layout
+
+`App.tsx` renders a top bar and four columns:
+
+| Column | Component | Content |
+|--------|-----------|---------|
+| Source | `SourceCodePanel` | Monaco editor (`PieSourceEditor`), claim picker (`ProofPicker`), list of problems. Collapsible. |
+| Tactics | `TacticPalette` | Tactics to drag onto a goal |
+| Canvas | `ProofCanvas` | The proof tree |
+| Details | `DetailPanel` | The selected goal or tactic, and the library of definitions and theorems |
+
+The top bar has the example menu, the state of the current proof, and **AI hints**, which opens `AISettingsPanel` in a dialog.
+
+After each edit the source is scanned for claims, and `chooseClaim` picks the one to prove: the current one, else the example's default, else the first open one.
+
+The examples are in `data/examples.ts`. The **+ Prelude** button inserts the common definitions of `data/prelude.ts` (`+`, `*`, `double`) that the source does not declare yet.
 
 ## Store Architecture
 
@@ -23,7 +42,7 @@ All stores are in `src/features/proof-editor/store/`:
 | **ui-store** | Transient UI state: selected node, drag state, hover targets, delete confirmation dialog. |
 | **goal-description-store** | Cached AI-generated goal descriptions with loading/error states per goal ID. |
 | **example-store** | Selected example proof data (source code, claim name) for the proof picker. |
-| **history-store** | (Undo/redo is integrated into proof-store via `saveSnapshot`/`undo`/`redo`.) |
+| **history-store** | Separate history with `canUndo`/`canRedo`, read by `useKeyboardShortcuts`. The snapshots themselves are saved in **proof-store**. |
 
 ### Data Flow: Worker → Store → Canvas
 
@@ -42,14 +61,19 @@ Key principle: **the worker is the source of truth** for proof state. The fronte
 
 ## Worker Bridge
 
-The interpreter runs in a Web Worker (`src/workers/proof-worker.ts`) exposed via Comlink:
+The interpreter runs in two Web Workers exposed via Comlink. `src/workers/proof-worker.ts` holds the proof sessions:
 
 - **`startSession(sourceCode, claimName)`** — Parse source, build context, initialize ProofManager
 - **`applyTactic(sessionId, goalId, tacticType, params)`** — Apply tactic, return updated ProofTree
-- **`getHint(request)`** — Generate progressive hint (LoRA prediction → Gemini explanation → rule-based fallback)
+- **`getHint(request)`** — Generate progressive hint (Tactic LLM → General LLM → rules)
 - **`scanFile(sourceCode)`** — Scan for claims, theorems, definitions (multi-proof support)
 
 The worker dynamically imports `@pie/*` modules to keep the main thread free. Session state is stored in a `Map<string, ProofSession>` inside the worker.
+
+`src/workers/diagnostics-worker.ts` serves the editor and keeps no state; its logic is in `diagnostics.ts`:
+
+- **`checkSource(sourceCode)`** — Check every declaration and return the problems with their 1-based ranges. `PieSourceEditor` calls it after a pause in typing.
+- **`getCompletions(sourceCode, line, column)`** — Keywords, tactics and the names the source declares
 
 ## Protocol Contract
 
@@ -75,23 +99,23 @@ Implementation:
 - `hint-store` tracks current hint level, ghost nodes, and loading state per goal
 - Ghost nodes are semi-transparent tactic nodes rendered on the canvas
 - Three backends, tried in order:
-  1. **LoRA model** — Fine-tuned qwen2.5-coder-7b predicts tactics from proof state. Served via FastAPI (`training/serve.py`). Predictions are validated by parsing the tactic string. Cached per goal, cleared on new session.
-  2. **Gemini explanation** — When LoRA provides a validated prediction, Gemini generates a natural-language-first explanation at the requested hint level. The raw proof state (definitions + local vars + goal) is included in the prompt so Gemini can explain why specific arguments are used.
+  1. **Tactic LLM** — A fine-tuned Qwen2.5-Coder-7B predicts tactics from the proof state. Served by `training/serve.py`, a Runpod endpoint, or the proxy in `proxy/`. Predictions are validated by parsing the tactic string. Cached per goal, cleared on new session.
+  2. **General LLM (DeepSeek)** — Explains a validated prediction in plain language at the requested hint level. The proof state (definitions, local variables, goal) is in the prompt, so it can say why specific arguments are used. Without a prediction, it suggests the tactic too.
   3. **Rule-based fallback** — Pattern matching on goal type when no AI backends are available.
-- AI Settings panel (`AISettingsPanel`) configures Gemini API key and local model URL with health check.
+- AI Settings panel (`AISettingsPanel`) configures the Tactic LLM server, with a health check, and the General LLM key.
 
 ## Goal Translation
 
-GoalNode includes a translate button (globe icon) that translates the Pie goal type into plain English via Gemini:
+GoalNode includes a translate button (globe icon) that translates the Pie goal type into plain English with the General LLM (DeepSeek):
 
-- Uses `describeGoalBrowser(goalType, context, apiKey)` to call Gemini with few-shot examples
+- `describeGoalBrowser` sends the goal type and its context with few-shot examples
 - Translations are cached in `goal-description-store` keyed by goal node ID
 - A toggle link switches between Pie syntax and natural language display on the node
 - Each subgoal gets its own translation with its specific free variables in scope
 
 ## React Flow Node Types
 
-Three custom node types registered with React Flow:
+Four custom node types registered with React Flow:
 
 - **GoalNode** — Proof obligation with type, context, status badge, hint button, translate button
 - **TacticNode** — Applied tactic with type label and parameters
@@ -105,7 +129,8 @@ cd web-react && npx vitest run     # Run all frontend tests
 ```
 
 Test categories:
-- **Unit tests** — Pure function tests for `convert-proof-tree.ts`, `generate-proof-script.ts`
+- **Unit tests** — Pure functions: tree conversion and layout, script generation, claim choice, diagnostics
+- **Content tests** — Every example and the prelude type check
 - **Store tests** — Zustand store behavior (sync, delete cascade, undo/redo)
 - **Architecture tests** — Enforce no banned imports, tactic list completeness
 
@@ -113,16 +138,19 @@ Test categories:
 
 ```
 web-react/src/
-├── app/                    # App shell, routing
+├── app/                    # App shell
 ├── features/
 │   └── proof-editor/
 │       ├── components/     # React components (canvas, nodes, panels)
-│       │   ├── nodes/      # GoalNode, TacticNode, GhostTacticNode
-│       │   └── panels/     # LeftSidebar, DefinitionsPanel, GoalDetailPanel, AISettingsPanel
-│       ├── data/           # Static tactic catalog
-│       ├── hooks/          # useProofSession, useHintSystem
+│       │   ├── editor/     # PieSourceEditor (Monaco)
+│       │   ├── modals/     # DeleteConfirmModal
+│       │   ├── nodes/      # GoalNode, TacticNode, GhostTacticNode, LemmaNode
+│       │   └── panels/     # SourceCodePanel, TacticPalette, DetailPanel, AISettingsPanel
+│       ├── data/           # Tactic catalog, examples, prelude
+│       ├── hooks/          # useProofSession, useHintSystem, useKeyboardShortcuts
+│       ├── lib/            # Goal translation
 │       ├── store/          # Zustand stores
-│       └── utils/          # Pure transforms (convert-proof-tree, generate-proof-script)
+│       └── utils/          # Pure transforms (convert-proof-tree, generate-proof-script, choose-claim)
 ├── shared/lib/             # Worker client setup
 └── workers/                # Web Workers (proof, diagnostics)
 ```

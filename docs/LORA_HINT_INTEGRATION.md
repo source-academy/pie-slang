@@ -1,5 +1,7 @@
 # LoRA + Gemini Hint Integration
 
+> Historical design note, kept for its rationale. It does not describe the current code; see [web-react/ARCHITECTURE.md](../web-react/ARCHITECTURE.md).
+
 ## Overview
 
 Enhance the existing progressive hint system by combining two models:

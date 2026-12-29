@@ -4,11 +4,11 @@
 
 | Component | Version |
 |-----------|---------|
-| Node.js | 18+ |
+| Node.js | 24 (see `.node-version`) |
 | Yarn | 1.x |
 | Docker | 20+ (for Docker-based model serving) |
 | **OR** Conda + NVIDIA GPU | CUDA 12.1+, 12 GB VRAM (for native model serving) |
-| Gemini API key | Optional — for hint explanations and goal translation |
+| DeepSeek API key | Optional — for hint explanations and goal translation in the playground |
 
 **Platform notes:**
 - The **Docker image** (`timthedev07/trypieagain`) is `linux/amd64` only. It works on Linux, macOS (via Rosetta/emulation), and Windows with Docker Desktop + WSL2.
@@ -24,12 +24,12 @@ yarn build          # rollup build to /dist
 yarn test           # verify everything passes
 ```
 
-## 2. Run the Frontend
+## 2. Run the Playground
 
 ```bash
 cd web-react
-yarn install        # first time only
-yarn dev            # starts Vite dev server at http://localhost:5173
+npm install         # first time only
+npm run dev         # opens http://localhost:3000/pie-slang/pie-playground/
 ```
 
 The proof editor works without any AI model — you can construct proofs manually. The AI features (hints, goal translation) require additional setup below.
@@ -134,43 +134,45 @@ conda run -n pie-train --no-capture-output \
 
 ---
 
-## 4. Set Up Gemini API (Optional)
+## 4. Set Up the General LLM (Optional)
 
-Gemini provides two features:
-1. **Hint explanations** — when the LoRA model predicts a tactic, Gemini explains *why* it's the right move at progressive detail levels (category -> tactic name -> full tactic with arguments).
+The General LLM is DeepSeek. It provides two features:
+1. **Hint explanations** — when the Tactic LLM predicts a tactic, the General LLM explains *why* it is the right move, at progressive detail levels (category -> tactic name -> full tactic with arguments).
 2. **Goal translation** — translates Pie type expressions (e.g. `(Π ((n Nat)) (Either (Even n) (Odd n)))`) into plain English.
 
-Both features work without the LoRA model (Gemini-only mode), but accuracy is lower.
+Without a Tactic LLM server, the General LLM also makes the predictions, with lower accuracy.
 
-**Get a key:**
-1. Go to https://aistudio.google.com/app/apikey
-2. Create an API key (free tier is sufficient)
+**In the app:** create a key at https://platform.deepseek.com/api_keys, open **AI hints** in the top bar and paste the key under **General LLM API Key (DeepSeek)**. It is saved in the browser's `localStorage`.
 
-**Configure in the app:**
-- Open the proof editor frontend
-- Expand the **AI Hints** panel in the left sidebar
-- Paste your Gemini API key in the "Gemini API Key" field
-- The key is saved to `localStorage` and persists across sessions
+**With environment variables:** copy `web-react/.env.example` to `web-react/.env.local` and fill in what you need. The file explains each variable:
 
-**Alternative — environment variable:**
-Create `web-react/.env.local`:
-```
-VITE_GOOGLE_API_KEY=AIza...your-key-here
-```
-The app loads this at startup if no key is in localStorage.
+| Variable | Purpose |
+|----------|---------|
+| `VITE_LORA_SERVER_URL` | Tactic LLM server, a Runpod endpoint or the proxy |
+| `VITE_LORA_API_KEY` | Runpod key, for a Runpod endpoint only |
+| `VITE_DEEPSEEK_API_KEY` | DeepSeek key |
+| `VITE_GENERAL_LLM_PROXY_URL` | Proxy that holds the DeepSeek key |
+
+Vite writes these values into the built page, where anyone can read them. A public build must not contain a key: deploy the Cloudflare Worker in [proxy/](proxy/README.md) and set only the two URLs.
 
 ---
 
-## 5. Connect the Frontend to the Model
+## 5. Connect the Playground to the Model
 
 Once the prediction server is running (Docker or native):
 
-1. Open the frontend at `http://localhost:5173`
-2. Expand **AI Hints** in the left sidebar
-3. Set **Local Model Server** URL to `http://localhost:8000`
+1. Open the playground at http://localhost:3000/pie-slang/pie-playground/
+2. Click **AI hints** in the top bar
+3. Set **Tactic LLM Server** to `http://localhost:8000`
 4. The health indicator turns green when the server is reachable
 
-**Hint priority chain:** LoRA prediction -> Gemini explanation -> rule-based fallback. If LoRA is unavailable, Gemini handles both prediction and explanation. If neither is configured, simple pattern-matching rules are used.
+**Order of hint sources:** Tactic LLM prediction with a General LLM explanation, then the General LLM alone, then rules that match on the shape of the goal.
+
+---
+
+## 6. TODO Solver (Node only)
+
+`src/pie-interpreter/solver/todo-solver.ts` asks Google's Gemini to fill a `TODO` in Pie source. It runs under Node only; the playground does not use it. To enable it, copy `.env.example` to `.env` in the root of the repository and set `GOOGLE_API_KEY` ([get a key](https://ai.google.dev/gemini-api/docs/api-key)). `.env` is in `.gitignore`; never commit a key.
 
 ---
 
@@ -230,7 +232,7 @@ docker run --gpus all -p 8000:8000 \    # docker
   python serve.py --adapter /app/adapter --port 8000
 
 # Terminal 2: frontend
-cd web-react && yarn dev
+cd web-react && npm run dev
 
-# Then open http://localhost:5173, configure AI Hints panel
+# Then open http://localhost:3000/pie-slang/pie-playground/ and set the server under "AI hints"
 ```

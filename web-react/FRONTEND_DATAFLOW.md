@@ -1,7 +1,6 @@
 # Pie Proof Editor — Frontend Data Flow (Runtime Rendering Order)
 
 > For the high-level architecture overview, see [ARCHITECTURE.md](./ARCHITECTURE.md).
-> For the original Chinese version of this document, see [FRONTEND_DATAFLOW_zh.md](./FRONTEND_DATAFLOW_zh.md).
 
 ## Table of Contents
 
@@ -27,36 +26,38 @@
 ```
 Vite bundle loads
   ├── worker-client.ts executes immediately:
-  │     ├── new ProofWorkerConstructor() → creates Web Worker thread
+  │     ├── new ProofWorkerConstructor(), new DiagnosticsWorkerConstructor() → create Web Worker threads
   │     └── Comlink.wrap<ProofWorkerAPI>() → creates typed proxy
   ├── Zustand stores created (proof-store, ui-store, hint-store, etc.)
   └── React.createRoot(document.getElementById('root'))
 ```
 
-The worker starts in its own thread. All interpreter code (parser, typechecker, evaluator, ProofManager) is loaded inside the worker via dynamic `import()`.
+Each worker runs in its own thread, and the interpreter (parser, type checker, evaluator, ProofManager) runs only there. The proof worker loads it with dynamic `import()`.
 
 ## Stage 1: React Tree Initial Render
 
 ```
 <StrictMode>
-  <QueryClientProvider>           // react-query (5min staleTime)
-    <TooltipProvider>             // Radix tooltip context
-      <App>
-        <AppContent>              // Main orchestration component
+  <App>
+    <Providers>                   // ReactFlowProvider
+      <AppContent>                // Main orchestration component
 ```
 
 ## Stage 2: AppContent Initialization
 
 AppContent is the central coordinator:
 - Holds `useProofSession()` hook (manages worker communication)
-- Renders `ProofPicker` (example/claim selector) and `ProofCanvas` (graph editor)
-- Passes `triggerApplyTactic` callback down to canvas components
+- Renders the top bar and the four columns: `SourceCodePanel`, `TacticPalette`, `ProofCanvas`, `DetailPanel`
+- Registers the callback behind `triggerApplyTactic`, which canvas components call
 
 ## Stage 3: User Selects Example
 
-1. User picks an example from `ProofPicker`
-2. `example-store` updates with `{ sourceCode, claimName }`
-3. `useProofSession().startSession(sourceCode, claimName)` is called
+1. User picks an example in the top bar, or edits the source
+2. `example-store` updates its source (and, for an example, its default claim)
+3. After a 500 ms pause, `proofWorker.scanFile(source)` lists the claims and theorems for `ProofPicker`, and `chooseClaim` picks one
+4. If the choice is new, `useProofSession().startSession(sourceCode, claimName)` is called
+
+Independently, `PieSourceEditor` sends the source to `diagnosticsWorker.checkSource` and marks the problems it returns.
 
 ## Stage 4: Start Proof Session
 
@@ -73,7 +74,7 @@ startSession(sourceCode, claimName)
 
 The pure function `convertProofTreeToReactFlow(proofTree)` transforms the protocol's `ProofTree` into React Flow nodes and edges:
 
-1. **Calculate tree layout** — Compute subtree widths, assign (x, y) positions
+1. **Calculate tree layout** — dagre assigns a position to each node from its estimated size. A position is the node's top centre, so a node that renders wider than estimated stays aligned with its parent
 2. **Traverse tree** — For each `GoalNode`:
    - Create a `GoalNode` (React Flow node) with status derived from `AppliedTactic.tacticType`
    - If `appliedTactic` exists → create `TacticNode` + edges to children
@@ -83,16 +84,17 @@ The pure function `convertProofTreeToReactFlow(proofTree)` transforms the protoc
 
 ## Stage 6: React Flow Rendering
 
-React Flow renders three custom node types:
+React Flow renders four custom node types:
 - **GoalNode** — Shows goal type, context variables, status badge (pending/in-progress/completed/todo)
 - **TacticNode** — Shows tactic type and display name, delete button
 - **GhostTacticNode** — Semi-transparent hint preview, clickable to apply
+- **LemmaNode** — Definition or theorem dragged from the library
 
 Edges connect goals → tactics → subgoals in a tree layout.
 
 ## Stage 7: Drag & Drop Tactic
 
-1. User drags tactic from `LeftSidebar` palette
+1. User drags tactic from `TacticPalette`
 2. `ui-store.setDraggingTactic(tacticType)` highlights valid drop targets
 3. User drops on a `GoalNode`
 4. If tactic needs parameters → show parameter dialog
@@ -106,7 +108,7 @@ triggerApplyTactic(goalId, tacticType, params)
   → Worker: create Tactic instance → ProofManager.applyTactic()
   → Returns ApplyTacticResponse { success, proofTree, error? }
   → If success: proof-store.syncFromWorker(proofTree, sessionId)
-  → If error: display error toast
+  → If error: show it on the goal and on the tactic node
 ```
 
 ## Stage 9: Wire Connection
@@ -122,20 +124,20 @@ Users can also apply tactics by connecting nodes via drag-wires:
 ```
 User clicks "Hint" on a GoalNode
   → hint-store.requestHint(goalId, level)
-  → proofWorker.getHint({ sessionId, goalId, currentLevel, apiKey?, loraServerUrl? })
+  → proofWorker.getHint({ sessionId, goalId, currentLevel, apiKey?, generalLlmProxyUrl?, loraServerUrl?, loraApiKey? })
   → Worker tries backends in order:
-      1. LoRA model (if loraServerUrl configured):
+      1. Tactic LLM (if loraServerUrl configured):
          → Build proof state text (Definitions + Local variables + Goal)
-         → POST to LoRA server → get predicted tactic string
+         → POST to the server → get predicted tactic string
          → Validate by parsing the tactic → cache per goal (cleared on new session)
-      2. Gemini explanation (if LoRA prediction valid + apiKey):
-         → Send predicted tactic + proof state to Gemini
-         → Gemini returns natural-language-first explanation at requested level
-         → At "full" level, tactic parameters are derived from LoRA string
+      2. General LLM, DeepSeek (if apiKey or generalLlmProxyUrl configured):
+         → Send the predicted tactic, if any, and the proof state
+         → It returns a natural-language-first explanation at requested level
+         → At "full" level, tactic parameters are derived from the predicted string
       3. Rule-based fallback (no API keys needed):
          → Pattern match on goal type → suggest tactic category/type
   → Returns HintResponse { level, tacticType?, parameters?, explanation, source }
-  → hint-store creates ghost tactic node on canvas (badge: "Local AI" / "AI" / "Rule")
+  → hint-store creates ghost tactic node on canvas (badge names the source, e.g. "General LLM" or "Rule")
   → User clicks ghost node → triggers applyTactic
 ```
 
@@ -146,7 +148,7 @@ Progressive levels: category → tactic → full (with params)
 ```
 User clicks translate button (globe icon) on a GoalNode
   → GoalNode.handleTranslateClick()
-  → describeGoalBrowser(goalType, context, apiKey) → Gemini API
+  → describeGoalBrowser(...) → General LLM (DeepSeek), directly or through the proxy
   → goal-description-store.setDescription(nodeId, text)
   → GoalNode toggles display: Pie syntax ↔ natural language
   → Cached per nodeId — subsequent clicks toggle without re-fetching
@@ -208,7 +210,7 @@ Available via `useGeneratedProofScript()` selector on proof-store.
 
 ## Core Design Decisions
 
-1. **Worker isolation** — The interpreter runs in a Web Worker to keep the UI responsive. All `@pie/*` modules are dynamically imported inside the worker.
+1. **Worker isolation** — The interpreter runs in a Web Worker to keep the UI responsive. Outside the workers, the frontend imports only types and constants from `@pie/protocol` and the LLM client code in `@pie/solver`.
 
 2. **Protocol-first** — All worker↔frontend communication uses serializable types from `@pie/protocol`. The frontend never touches `Value`, `Core`, or `Context` objects.
 

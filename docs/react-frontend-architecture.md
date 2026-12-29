@@ -1,5 +1,7 @@
 # React Frontend Architecture for Interactive Proof System
 
+> Historical design note, kept for its rationale. It does not describe the current code; see [web-react/ARCHITECTURE.md](../web-react/ARCHITECTURE.md).
+
 ## Overview
 
 This document describes the architecture for rebuilding the pie-slang frontend using React and React Flow. The system enables visual proof construction through a node-based interface where users drag tactics onto goals to build proofs.

@@ -1,5 +1,7 @@
 # Interactive Proof Visualization - Design Document
 
+> Historical design note, kept for its rationale. It does not describe the current code; see [web-react/ARCHITECTURE.md](../web-react/ARCHITECTURE.md).
+
 ## Overview
 
 This document describes the design for a node-based interactive proof visualization system. The system allows users to construct proofs by connecting **Goals**, **Theorems**, and **Tactics** in a visual dataflow graph.
