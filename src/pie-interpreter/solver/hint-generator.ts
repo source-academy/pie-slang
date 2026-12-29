@@ -398,7 +398,7 @@ function parseProgressiveHintResponse(
     return {
       level,
       category: parsed.category as TacticCategory,
-      tacticType: parsed.tacticType,
+      tacticType: toProtocolTacticType(parsed.tacticType),
       parameters: parsed.parameters,
       explanation: parsed.explanation || "Consider this approach.",
       confidence:
@@ -708,9 +708,11 @@ const TACTIC_NAME_TO_PROTOCOL: Record<string, string> = {
   "split-Pair": "split",
 };
 
-/** Normalize a tactic head to protocol TacticType format. */
-function toProtocolTacticType(head: string): string {
-  return TACTIC_NAME_TO_PROTOCOL[head] || head;
+/** The protocol tactic a model names, or undefined: a model can name one that a hint cannot apply, or that does not exist. */
+function toProtocolTacticType(head: unknown): string | undefined {
+  if (typeof head !== "string") return undefined;
+  const type = Object.hasOwn(TACTIC_NAME_TO_PROTOCOL, head) ? TACTIC_NAME_TO_PROTOCOL[head] : head;
+  return Object.hasOwn(TACTIC_REQUIREMENTS, type) ? type : undefined;
 }
 
 /** Split an argument string at top-level whitespace, keeping parenthesized forms whole. */
@@ -733,7 +735,8 @@ function splitArguments(tacticArgs: string): string[] {
 }
 
 /** Put a predicted tactic's arguments under the parameters the protocol expects for that tactic. */
-function hintParameters(protocolType: string, tacticArgs: string): Record<string, string> | undefined {
+function hintParameters(protocolType: string | undefined, tacticArgs: string): Record<string, string> | undefined {
+  if (!protocolType) return undefined;
   const requirement = (TACTIC_REQUIREMENTS as Record<string, { variableName?: boolean; expression?: boolean }>)[protocolType];
   if (!requirement) return undefined;
   const [first, ...rest] = splitArguments(tacticArgs);
@@ -944,7 +947,7 @@ function buildFallbackExplanation(
         level: "tactic",
         category,
         tacticType: protocolType,
-        explanation: `Use the ${protocolType} tactic for this goal.`,
+        explanation: `Use the ${protocolType ?? tacticHead} tactic for this goal.`,
         explanationSource: "template",
         confidence: 0.9,
       };

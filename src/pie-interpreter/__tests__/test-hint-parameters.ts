@@ -1,4 +1,4 @@
-import { explainTactic } from '../solver/hint-generator';
+import { explainTactic, generateProgressiveHint } from '../solver/hint-generator';
 import { TACTIC_REQUIREMENTS } from '../protocol';
 
 // No key and no proxy: explainTactic answers from the prediction alone.
@@ -46,5 +46,31 @@ describe('parameters of a hint built from a predicted tactic', () => {
     ['cong p (the (-> Nat Nat) f)', { expression: 'p (the (-> Nat Nat) f)' }],
   ])('splits the arguments of %s', async (tactic, parameters) => {
     expect((await explain(tactic)).parameters).toEqual(parameters);
+  });
+});
+
+describe('the tactic a model names', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+
+  it.each([
+    ['elimNat', 'elimNat'],
+    ['elim-Nat', 'elimNat'],
+    ['induct-on-n', undefined],
+    ['toString', undefined],
+    [null, undefined],
+  ])('reads %s from a General LLM reply as %s', async (named, tacticType) => {
+    globalThis.fetch = async () => Response.json({
+      choices: [{ message: { content: JSON.stringify({ tacticType: named, explanation: 'Try it.' }) } }],
+    });
+    const hint = await generateProgressiveHint({ apiKey: 'key' }, {
+      goalType: 'Nat', context: [], availableTactics: [], currentLevel: 'tactic',
+    });
+    expect(hint.explanation).toBe('Try it.');
+    expect(hint.tacticType).toBe(tacticType);
+  });
+
+  it('suggests no tactic for a predicted then block', async () => {
+    expect((await explain('then (intro n)')).tacticType).toBeUndefined();
   });
 });
