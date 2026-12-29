@@ -10,10 +10,12 @@ import { useProofStore } from '@/features/proof-editor/store';
 import { useExampleStore } from '@/features/proof-editor/store/example-store';
 import { useMetadataStore } from '@/features/proof-editor/store/metadata-store';
 import { setApplyTacticCallback, type ApplyTacticOptions } from '@/features/proof-editor/utils/tactic-callback';
-import { generateProofScript } from '@/features/proof-editor/utils/generate-proof-script';
-import { insertProofScript } from '@/features/proof-editor/utils/insert-proof-script';
 import { chooseClaim } from '@/features/proof-editor/utils/choose-claim';
-import { EXAMPLES } from '@/features/proof-editor/data/examples';
+import { acceptsTactic } from '@/features/proof-editor/utils/goal-status';
+import { Dialog } from '@/shared/components/Dialog';
+import { useMediaQuery } from '@/shared/lib/use-media-query';
+import { EXAMPLES, EXAMPLE_CATEGORIES } from '@/features/proof-editor/data/examples';
+import { cn } from '@/shared/lib/utils';
 import type { GlobalEntry } from '@pie/protocol';
 
 /** How long typing must pause before the claims are listed again. */
@@ -42,11 +44,19 @@ function AppContent() {
   const updateNode = useProofStore((s) => s.updateNode);
   const nodes = useProofStore((s) => s.nodes);
   const isComplete = useProofStore((s) => s.isComplete);
-  const getProofTreeForWorker = useProofStore((s) => s.getProofTreeForWorker);
   const setManualPosition = useProofStore((s) => s.setManualPosition);
   const [sourceCollapsed, setSourceCollapsed] = useState(readSourceCollapsed);
+  // On a narrow screen a side panel opens over the canvas, so it starts closed
+  // whatever was chosen for a wide one. The widths match the queries in globals.css.
+  const isSourceOverlay = useMediaQuery('(max-width: 1100px)');
+  const isDetailOverlay = useMediaQuery('(max-width: 900px)');
+  const [sourceOverlayOpen, setSourceOverlayOpen] = useState(false);
+  const [detailOverlayOpen, setDetailOverlayOpen] = useState(false);
+  const isSourceOpen = isSourceOverlay ? sourceOverlayOpen : !sourceCollapsed;
+  const isDetailOpen = !isDetailOverlay || detailOverlayOpen;
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [foundClaims, setFoundClaims] = useState<GlobalEntry[]>([]);
+  const [hasScanned, setHasScanned] = useState(false);
   const [foundTheorems, setFoundTheorems] = useState<GlobalEntry[]>([]);
   const [selectedProof, setSelectedProof] = useState<string | null>(null);
   // For the scan, which reads the choice when it finishes but must not run again because of it.
@@ -60,18 +70,20 @@ function AppContent() {
   const selectExample = useExampleStore((s) => s.selectExample);
   const exampleSource = useExampleStore((s) => s.exampleSource);
 
-  const setExampleSource = useExampleStore((s) => s.setExampleSource);
-
   // Use metadata store for global context
   const globalContext = useMetadataStore((s) => s.globalContext);
   const activeClaimName = useProofStore((s) => s.claimName);
 
   const isSelectedProofOpen = sessionId !== null && activeClaimName === selectedProof;
 
-  const setSourcePanelCollapsed = useCallback((collapsed: boolean) => {
-    setSourceCollapsed(collapsed);
-    writeSourceCollapsed(collapsed);
-  }, []);
+  const setSourceOpen = (isOpen: boolean) => {
+    if (isSourceOverlay) {
+      setSourceOverlayOpen(isOpen);
+      return;
+    }
+    setSourceCollapsed(!isOpen);
+    writeSourceCollapsed(!isOpen);
+  };
 
   const handleSelectProof = useCallback(async (proofName: string) => {
     if (!exampleSource) return;
@@ -97,7 +109,9 @@ function AppContent() {
       // The source does not parse while a form is half typed. What was found last
       // then stays, or the proof in progress would be dropped with it.
       const result = await scan(exampleSource ?? '').catch(() => null);
-      if (isCancelled || !result) return;
+      if (isCancelled) return;
+      setHasScanned(true);
+      if (!result) return;
       setFoundClaims(result.claims);
       setFoundTheorems(result.theorems);
 
@@ -182,17 +196,14 @@ function AppContent() {
     return () => setApplyTacticCallback(null);
   }, [handleApplyTactic]);
 
-  const handleExportScript = useCallback(() => {
-    const currentTree = getProofTreeForWorker();
-    if (!currentTree || !activeClaimName) return;
-
-    const script = generateProofScript(currentTree, activeClaimName);
-    setExampleSource(insertProofScript(exampleSource ?? '', activeClaimName, script));
-  }, [exampleSource, activeClaimName, getProofTreeForWorker, setExampleSource]);
-
-  const openGoals = nodes.filter(
-    (n) => n.type === 'goal' && (n.data as { status?: string }).status !== 'completed',
-  ).length;
+  const goalStatuses = nodes.flatMap((n) => (n.type === 'goal' ? [n.data.status] : []));
+  const openCount = goalStatuses.filter(acceptsTactic).length;
+  const todoCount = goalStatuses.filter((status) => status === 'todo').length;
+  const progress = [
+    openCount > 0 && `${openCount} open goal${openCount !== 1 ? 's' : ''}`,
+    todoCount > 0 && `${todoCount} todo`,
+    openCount === 0 && todoCount === 0 && 'Proved',
+  ].filter(Boolean).join(', ');
 
   return (
     <div className="pe-app">
@@ -205,7 +216,7 @@ function AppContent() {
 
         <div className="pe-sep" />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div className="pe-tb-example">
           <label htmlFor="example-select" className="pe-tb-label">Example</label>
           <select
             id="example-select"
@@ -213,44 +224,37 @@ function AppContent() {
             value={selectedExample}
             onChange={(e) => handleSelectExample(e.target.value)}
           >
-            <option value="">-- Select --</option>
-            {EXAMPLES.map((ex) => (
-              <option key={ex.id} value={ex.id}>{ex.name}</option>
+            <option value="">Starter example</option>
+            {EXAMPLE_CATEGORIES.map((category) => (
+              <optgroup key={category} label={category}>
+                {EXAMPLES.filter((ex) => ex.category === category).map((ex) => (
+                  <option key={ex.id} value={ex.id}>{ex.name}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>
 
-        {sessionId && (
-          <div className="pe-session-chip">
-            <span className="chip-dot" />
-            <span className="chip-muted">{isComplete && openGoals === 0 ? 'proved' : 'proving'}</span>
-            <span className="chip-claim">{activeClaimName || '—'}</span>
-          </div>
-        )}
-
         <div className="pe-tb-right">
-          {isComplete && (
-           
-            <button className="pe-btn primary" onClick={handleExportScript}>
-              Export proof
-            </button>
-          )}
           <button
             className="pe-btn"
-            onClick={() => setAiPanelOpen((open) => !open)}
-            aria-expanded={aiPanelOpen}
+            onClick={() => setAiPanelOpen(true)}
+            aria-haspopup="dialog"
           >
             AI hints
           </button>
         </div>
       </header>
 
-      <div className={`pe-main${sourceCollapsed ? ' source-collapsed' : ''}`}>
+      <div
+        className={cn('pe-main', !isSourceOpen && 'source-collapsed', !isDetailOpen && 'detail-collapsed')}
+      >
         <button
-          className="pe-source-stub"
-          onClick={() => setSourcePanelCollapsed(false)}
-          title="Expand source panel"
-          aria-label="Expand source panel"
+          className="pe-stub source"
+          onClick={() => setSourceOpen(!isSourceOpen)}
+          title="Source"
+          aria-label="Source panel"
+          aria-expanded={isSourceOpen}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
             <path d="M5 3l3 4-3 4" />
@@ -267,7 +271,7 @@ function AppContent() {
             startError={error}
             onDismissError={clearError}
             hasActiveSession={isSelectedProofOpen}
-            onCollapse={() => setSourcePanelCollapsed(true)}
+            onCollapse={() => setSourceOpen(false)}
           />
         </section>
 
@@ -277,22 +281,15 @@ function AppContent() {
 
         <section className="pe-canvas-wrap">
           <div className="pe-canvas-head">
-            <div className="pe-breadcrumb">
-              <span>{activeClaimName || 'proof'}</span>
-              {sessionId && (
-                <>
-                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#aaa" strokeWidth="1.6">
-                    <path d="M3.5 2l3 3-3 3" />
-                  </svg>
-                  <span style={{ color: openGoals > 0 ? 'var(--pe-goal-current)' : 'var(--pe-ok)' }}>
-                    {openGoals > 0 ? `${openGoals} open goal${openGoals !== 1 ? 's' : ''}` : 'complete'}
-                  </span>
-                </>
-              )}
-            </div>
+            <span className="claim">{activeClaimName ?? 'Proof'}</span>
+            {sessionId && (
+              <span className={cn('progress', isComplete && todoCount === 0 && 'proved')} role="status">
+                {progress}{isComplete && '. The script was added to the source.'}
+              </span>
+            )}
           </div>
           <div style={{ flex: 1, minHeight: 0 }}>
-            <ProofCanvas />
+            <ProofCanvas emptyMessage={isLoading || !hasScanned ? 'Loading proof…' : 'Choose a claim to start a proof.'} />
           </div>
         </section>
 
@@ -302,35 +299,24 @@ function AppContent() {
             theorems={globalContext.theorems}
           />
         </section>
+
+        <button
+          className="pe-stub detail"
+          onClick={() => setDetailOverlayOpen(!detailOverlayOpen)}
+          title="Details and library"
+          aria-label="Details and library panel"
+          aria-expanded={isDetailOpen}
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+            <path d="M9 3L6 7l3 4" />
+          </svg>
+        </button>
       </div>
 
       {aiPanelOpen && (
-        <>
-          <div
-            style={{ position: 'fixed', inset: 0, zIndex: 39 }}
-            onClick={() => setAiPanelOpen(false)}
-          />
-          <div className="pe-modal-overlay" style={{ pointerEvents: 'none' }}>
-            <div className="pe-modal-panel" style={{ pointerEvents: 'auto' }}>
-              <div className="pe-modal-head">
-                <h3>AI hints</h3>
-                <button
-                  className="pe-icon-btn"
-                  onClick={() => setAiPanelOpen(false)}
-                  aria-label="Close AI hints settings"
-                  style={{ border: 'none', background: 'none' }}
-                >
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                    <path d="M2 2l8 8M10 2L2 10" />
-                  </svg>
-                </button>
-              </div>
-              <div className="pe-modal-body">
-                <AISettingsPanel />
-              </div>
-            </div>
-          </div>
-        </>
+        <Dialog title="AI hints" onClose={() => setAiPanelOpen(false)}>
+          <AISettingsPanel />
+        </Dialog>
       )}
     </div>
   );

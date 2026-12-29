@@ -299,6 +299,9 @@ export const useProofStore = create<ProofStore>()(
             state.claimName = claimName;
           }
 
+          // The step that finishes the proof stays in view.
+          if (proofTree.isComplete) return;
+
           // Collapse only what this step completed, so a branch the user
           // expanded again stays open.
           const alreadyCompleted = new Set(
@@ -308,10 +311,6 @@ export const useProofStore = create<ProofStore>()(
             if (!alreadyCompleted.has(id)) state.collapsedBranches.add(id);
           }
         });
-      },
-
-      getProofTreeForWorker: () => {
-        return get().proofTreeData;
       },
 
       // ================================================
@@ -417,6 +416,7 @@ export const useProofStore = create<ProofStore>()(
                   const goalData = node.data as GoalNodeData;
                   if (
                     goalData.status === "completed" ||
+                    goalData.status === "refined" ||
                     goalData.status === "todo"
                   ) {
                     goalData.status = "pending";

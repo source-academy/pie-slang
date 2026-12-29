@@ -1,5 +1,5 @@
-import { useState, useCallback, useRef } from 'react';
-import { useGeneratedProofScript } from '../../store';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { useGeneratedProofScript, useProofStore } from '../../store';
 import { useExampleStore } from '../../store/example-store';
 import { missingPrelude, withPrelude } from '../../data/prelude';
 import { PieSourceEditor } from '../editor/PieSourceEditor';
@@ -44,17 +44,14 @@ export function SourceCodePanel({
   const setExampleSource = useExampleStore((s) => s.setExampleSource);
 
   const generatedScript = useGeneratedProofScript();
+  const isComplete = useProofStore((s) => s.isComplete);
 
   const handleRevealLine = useCallback((reveal: (line: number, column: number) => void) => {
     revealLine.current = reveal;
   }, []);
 
   const preludeToAdd = missingPrelude(sourceCode);
-  const badge = isStarting
-    ? { className: 'pe-sync-badge syncing', label: 'Starting…' }
-    : diagnostics.length > 0 || startError
-      ? { className: 'pe-sync-badge error', label: diagnostics.length > 0 ? `${diagnostics.length} problem${diagnostics.length !== 1 ? 's' : ''}` : 'Error' }
-      : { className: 'pe-sync-badge', label: hasActiveSession ? 'Active' : 'Ready' };
+  const problemCount = diagnostics.length + (startError ? 1 : 0);
 
   return (
     <>
@@ -73,10 +70,11 @@ export function SourceCodePanel({
           </button>
         )}
         <h3>Source</h3>
-        <span className={badge.className}>
-          <span className="dot" />
-          {badge.label}
-        </span>
+        {isStarting
+          ? <span className="pe-badge">Starting…</span>
+          : problemCount > 0 && (
+              <span className="pe-badge is-error">{problemCount} problem{problemCount !== 1 ? 's' : ''}</span>
+            )}
         <div style={{ flex: 1 }} />
         <button
           className="pe-btn"
@@ -132,21 +130,21 @@ export function SourceCodePanel({
                 <span className="loc">proof</span>
                 <span className="msg">
                   {startError}{' '}
-                  <button className="underline" onClick={onDismissError}>dismiss</button>
+                  <button className="pe-link" onClick={onDismissError}>Dismiss</button>
                 </span>
               </li>
             )}
             {diagnostics.map((d, index) => (
-              <li
-                key={index}
-                className={`pe-diag-row ${d.severity === 'error' ? 'err' : 'warn'}`}
-                style={{ cursor: 'pointer' }}
-                onClick={() => revealLine.current?.(d.range.startLine, d.range.startColumn)}
-                title="Go to this line"
-              >
-                <span className="sev" />
-                <span className="loc">{d.range.startLine}:{d.range.startColumn}</span>
-                <span className="msg">{d.message}</span>
+              <li key={index}>
+                <button
+                  className={`pe-diag-row ${d.severity === 'error' ? 'err' : 'warn'}`}
+                  onClick={() => revealLine.current?.(d.range.startLine, d.range.startColumn)}
+                  title="Go to this line"
+                >
+                  <span className="sev" />
+                  <span className="loc">{d.range.startLine}:{d.range.startColumn}</span>
+                  <span className="msg">{d.message}</span>
+                </button>
               </li>
             ))}
           </ul>
@@ -156,20 +154,39 @@ export function SourceCodePanel({
       {hasActiveSession && generatedScript && (
         <details className="pe-script">
           <summary>
-            <span>Proof script so far</span>
-            <button
-              className="pe-btn"
-              onClick={(e) => {
-                e.preventDefault();
-                navigator.clipboard.writeText(generatedScript);
-              }}
-            >
-              Copy
-            </button>
+            <span>{isComplete ? 'Proof script' : 'Proof script so far'}</span>
+            <CopyButton text={generatedScript} />
           </summary>
           <pre>{generatedScript}</pre>
         </details>
       )}
     </>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [result, setResult] = useState<'copied' | 'failed' | null>(null);
+
+  useEffect(() => {
+    if (!result) return;
+    const timeout = setTimeout(() => setResult(null), 2000);
+    return () => clearTimeout(timeout);
+  }, [result]);
+
+  return (
+    <button
+      className="pe-btn"
+      aria-live="polite"
+      onClick={(e) => {
+        // The button is in a <summary>, which a click would toggle.
+        e.preventDefault();
+        navigator.clipboard.writeText(text).then(
+          () => setResult('copied'),
+          () => setResult('failed'),
+        );
+      }}
+    >
+      {result === 'copied' ? 'Copied' : result === 'failed' ? 'Copy failed' : 'Copy'}
+    </button>
   );
 }

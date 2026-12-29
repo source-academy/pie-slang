@@ -1,4 +1,3 @@
-import dagre from "@dagrejs/dagre";
 import type {
   ProofNode,
   ProofEdge,
@@ -8,28 +7,50 @@ import type {
   ContextEntry,
 } from "../store/types";
 import type {
+  AppliedTactic,
   ProofTree,
   GoalNode as ProtoGoalNode,
   ContextEntry as ProtoContextEntry,
 } from "@pie/protocol";
 import { nanoid } from "nanoid";
 
-// Node size estimates (dagre needs dimensions upfront)
-export const GOAL_WIDTH = 220;
-const GOAL_HEIGHT = 130;
-const GOAL_CHARS_PER_LINE = 24;
+// Sizes of the text on the canvas, set in globals.css (.pe-goal and .pe-tactic).
+const CHAR_WIDTH = 7.3;
+const LINE_HEIGHT = 18;
+const GOAL_PADDING = 48;
+
+const SIBLING_GAP = 32;
+// Room for a stepped edge to turn between two levels.
+const LEVEL_GAP = 52;
+export const TACTIC_HEIGHT = 34;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.ceil(value)));
+}
+
+/** The width a goal node is given: its longest line, within limits. */
+export function goalWidth(goal: ProtoGoalNode["goal"]): number {
+  const hypotheses = goal.context
+    .filter((entry) => entry.introducedBy)
+    .map((entry) => entry.name.length + entry.type.length + 3);
+  return clamp(Math.max(goal.type.length, ...hypotheses) * CHAR_WIDTH + GOAL_PADDING, 200, 320);
+}
 
 /**
  * The height a goal node will render at, near enough for the layout to keep
  * nodes apart: a row per hypothesis and a line per stretch of the goal type.
  */
 export function estimateGoalHeight(goal: ProtoGoalNode["goal"]): number {
+  const charsPerLine = Math.floor((goalWidth(goal) - GOAL_PADDING) / CHAR_WIDTH);
   const hypotheses = goal.context.filter((entry) => entry.introducedBy).length;
-  const typeLines = Math.max(1, Math.ceil(goal.type.length / GOAL_CHARS_PER_LINE));
-  return 70 + (hypotheses > 0 ? 14 + hypotheses * 22 : 0) + typeLines * 20;
+  const typeLines = Math.max(1, Math.ceil(goal.type.length / charsPerLine));
+  return 56 + (hypotheses > 0 ? 13 + hypotheses * 22 : 0) + typeLines * LINE_HEIGHT;
 }
-export const TACTIC_WIDTH = 160;
-export const TACTIC_HEIGHT = 52;
+
+/** The most room a tactic node takes; a longer name is cut off. */
+export function tacticWidth(tactic: AppliedTactic): number {
+  return clamp(tactic.displayString.length * CHAR_WIDTH + 28, 80, 260);
+}
 
 interface ConversionResult {
   nodes: ProofNode[];
@@ -78,58 +99,70 @@ export function convertProofTreeToReactFlow(
 }
 
 /**
- * Calculate positions for all nodes in the tree using dagre.
- * Returns a map from node ID to the node's top-centre point.
+ * Places the tree top-down: subgoals from left to right in the order of the
+ * script, each goal centred above its subtree. Returns a map from node ID to
+ * the node's top-centre point; the canvas sets nodeOrigin to match.
  */
 function calculateTreeLayout(
   root: ProtoGoalNode,
 ): Map<string, { x: number; y: number }> {
-  const g = new dagre.graphlib.Graph();
-  g.setDefaultEdgeLabel(() => ({}));
-  g.setGraph({ rankdir: "TB", ranksep: 60, nodesep: 40, edgesep: 10 });
+  const positions = new Map<string, { x: number; y: number }>();
+  const subtreeWidths = new Map<ProtoGoalNode, number>();
 
-  // Collect all nodes and edges from the tree
-  function collectNodes(node: ProtoGoalNode) {
-    g.setNode(node.goal.id, { width: GOAL_WIDTH, height: estimateGoalHeight(node.goal) });
+  const rowWidth = (children: ProtoGoalNode[]) =>
+    children.reduce((sum, child) => sum + subtreeWidths.get(child)!, 0) +
+    SIBLING_GAP * Math.max(0, children.length - 1);
 
-    if (node.appliedTactic && node.children.length > 0) {
-      const tacticId = `tactic-for-${node.goal.id}`;
-      g.setNode(tacticId, { width: TACTIC_WIDTH, height: TACTIC_HEIGHT });
-      g.setEdge(node.goal.id, tacticId);
-      for (const child of node.children) {
-        g.setEdge(tacticId, child.goal.id);
-        collectNodes(child);
-      }
-    } else if (node.completedBy && node.children.length === 0) {
-      const tacticId = `tactic-completing-${node.goal.id}`;
-      g.setNode(tacticId, { width: TACTIC_WIDTH, height: TACTIC_HEIGHT });
-      g.setEdge(node.goal.id, tacticId);
-    } else {
-      for (const child of node.children) {
-        g.setEdge(node.goal.id, child.goal.id);
-        collectNodes(child);
-      }
+  function measure(node: ProtoGoalNode) {
+    node.children.forEach(measure);
+    const tactic = node.appliedTactic ?? node.completedBy;
+    subtreeWidths.set(
+      node,
+      Math.max(goalWidth(node.goal), tactic ? tacticWidth(tactic) : 0, rowWidth(node.children)),
+    );
+  }
+
+  function place(node: ProtoGoalNode, left: number, top: number) {
+    const x = left + subtreeWidths.get(node)! / 2;
+    positions.set(node.goal.id, { x, y: top });
+
+    let y = top + estimateGoalHeight(node.goal) + LEVEL_GAP;
+    const tacticId = tacticNodeId(node);
+    if (tacticId) {
+      positions.set(tacticId, { x, y });
+      y += TACTIC_HEIGHT + LEVEL_GAP;
+    }
+
+    let childLeft = x - rowWidth(node.children) / 2;
+    for (const child of node.children) {
+      place(child, childLeft, y);
+      childLeft += subtreeWidths.get(child)! + SIBLING_GAP;
     }
   }
 
-  collectNodes(root);
-  dagre.layout(g);
-
-  // Nodes are anchored at their top centre (the canvas sets nodeOrigin), so a node whose
-  // rendered width differs from the estimate still lines up with its parent.
-  const positions = new Map<string, { x: number; y: number }>();
-  g.nodes().forEach((id) => {
-    const n = g.node(id);
-    if (n) {
-      positions.set(id, { x: n.x, y: n.y - n.height / 2 });
-    }
-  });
-
+  measure(root);
+  place(root, 0, 0);
   return positions;
 }
 
+/** The node of the tactic applied to a goal, if there is one. */
+function tacticNodeId(node: ProtoGoalNode): string | null {
+  if (node.children.length > 0) return node.appliedTactic ? `tactic-for-${node.goal.id}` : null;
+  return node.completedBy ? `tactic-completing-${node.goal.id}` : null;
+}
+
+/** Whether a hole stands in for the proof. The checker accepts it, but the goal is not proved. */
+function isTodo(node: ProtoGoalNode): boolean {
+  return /^TODO(-|$)/.test(node.completedBy?.params.expression?.trim() ?? "");
+}
+
+function hasTodo(node: ProtoGoalNode): boolean {
+  return isTodo(node) || node.children.some(hasTodo);
+}
+
 /**
- * Traverse the tree and create React Flow nodes and edges
+ * Traverse the tree and create React Flow nodes and edges.
+ * Returns the number of tactics applied in it.
  */
 function traverseTree(
   node: ProtoGoalNode,
@@ -137,27 +170,25 @@ function traverseTree(
   edges: ProofEdge[],
   positions: Map<string, { x: number; y: number }>,
   currentGoalId: string | null,
-  depth: number = 0,
   parentContextNames: Set<string> = new Set(),
-): void {
-  const position = positions.get(node.goal.id) || { x: 0, y: 0 };
+): number {
+  const position = positions.get(node.goal.id)!;
 
-  // Determine goal status
   let status: GoalNodeData["status"] = "pending";
-  if (/^TODO(-|$)/.test(node.completedBy?.params.expression?.trim() ?? "")) {
-    // The checker accepts a hole, but the goal is not proved.
+  if (isTodo(node)) {
     status = "todo";
-  } else if (node.goal.isComplete) {
+  } else if (node.goal.isComplete && !hasTodo(node)) {
     status = "completed";
+  } else if (node.appliedTactic && node.children.length > 0) {
+    status = "refined";
   } else if (node.goal.id === currentGoalId) {
     status = "in-progress";
   }
 
-  // Convert context entries with scope depth, marking new entries
+  // Mark the entries this goal introduced
   const rawContext = node.goal.context || [];
   const context: ContextEntry[] = rawContext.map((entry) => ({
     ...convertContextEntry(entry),
-    scopeDepth: depth,
     isNew: !parentContextNames.has(entry.name),
   }));
 
@@ -178,88 +209,58 @@ function traverseTree(
       parentGoalId: undefined,
       completedBy: node.completedBy?.displayString,
       isSubtreeComplete: node.isSubtreeComplete,
-      depth,
+      width: goalWidth(node.goal),
     },
   };
   nodes.push(goalNode);
 
-  // If there's an applied tactic, create tactic node and edges
-  if (node.appliedTactic && node.children.length > 0) {
-    const tacticId = `tactic-for-${node.goal.id}`;
-    const tacticPosition = positions.get(tacticId) || {
-      x: position.x,
-      y: position.y + GOAL_HEIGHT + 40,
-    };
-
+  let stepCount = 0;
+  const tactic = node.children.length > 0 ? node.appliedTactic : node.completedBy;
+  const tacticId = tacticNodeId(node);
+  if (tactic && tacticId) {
+    stepCount = 1;
     const tacticNode: TacticNode = {
       id: tacticId,
       type: "tactic",
-      position: tacticPosition,
-        data: {
+      position: positions.get(tacticId)!,
+      data: {
         kind: "tactic",
-        tacticType: node.appliedTactic.tacticType,
-        displayName: node.appliedTactic.displayString,
-        parameters: { ...node.appliedTactic.params },
+        tacticType: tactic.tacticType,
+        displayName: tactic.displayString,
+        parameters: { ...tactic.params },
         status: "applied",
         connectedGoalId: node.goal.id,
       },
     };
     nodes.push(tacticNode);
 
-    // Edge from goal to tactic
     edges.push({
       id: `edge-${nanoid(8)}`,
       source: node.goal.id,
       target: tacticId,
+      // Without a handle, React Flow takes the first, which belongs to a hypothesis.
+      sourceHandle: "goal-output",
+      targetHandle: "goal-input",
       data: { kind: "goal-to-tactic" },
     });
 
-    // Edges from tactic to children
     node.children.forEach((child, index) => {
       edges.push({
         id: `edge-${nanoid(8)}`,
         source: tacticId,
         target: child.goal.id,
+        sourceHandle: "tactic-output",
+        targetHandle: "goal-input",
         data: { kind: "tactic-to-goal", outputIndex: index },
       });
     });
   }
 
-  // Handle completed leaf nodes (completedBy tactic but no children)
-  if (node.completedBy && node.children.length === 0) {
-    const tacticId = `tactic-completing-${node.goal.id}`;
-    const tacticPosition = positions.get(tacticId) || {
-      x: position.x,
-      y: position.y + GOAL_HEIGHT + 40,
-    };
-
-    const tacticNode: TacticNode = {
-      id: tacticId,
-      type: "tactic",
-      position: tacticPosition,
-        data: {
-        kind: "tactic",
-        tacticType: node.completedBy.tacticType,
-        displayName: node.completedBy.displayString,
-        parameters: { ...node.completedBy.params },
-        status: "applied",
-        connectedGoalId: node.goal.id,
-      },
-    };
-    nodes.push(tacticNode);
-
-    edges.push({
-      id: `edge-${nanoid(8)}`,
-      source: node.goal.id,
-      target: tacticId,
-      data: { kind: "goal-to-tactic" },
-    });
-  }
-
-  // Recursively process children, passing current context for isNew detection
   for (const child of node.children) {
-    traverseTree(child, nodes, edges, positions, currentGoalId, depth + 1, currentContextNames);
+    stepCount += traverseTree(child, nodes, edges, positions, currentGoalId, currentContextNames);
   }
+  goalNode.data.stepCount = stepCount;
+  return stepCount;
 }
 
 /**

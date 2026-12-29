@@ -146,6 +146,13 @@ describe("proof-store", () => {
     });
   });
 
+  it("keeps the finished proof in view", () => {
+    const store = useProofStore.getState();
+    store.syncFromWorker(simpleTree(), "s1", "thm");
+    store.syncFromWorker(simpleTree({ complete: true }), "s1");
+    expect(useProofStore.getState().collapsedBranches.size).toBe(0);
+  });
+
   it("no longer counts as proved once an applied tactic is deleted", () => {
     const store = useProofStore.getState();
     store.syncFromWorker(simpleTree({ complete: true }), "s1", "thm");

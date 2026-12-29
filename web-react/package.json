@@ -12,7 +12,6 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^3.0.0",
     "@google/genai": "^1.44.0",
     "@monaco-editor/react": "^4.6.0",
     "@xyflow/react": "^12.3.6",

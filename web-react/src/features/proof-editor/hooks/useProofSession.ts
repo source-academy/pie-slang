@@ -43,6 +43,7 @@ export function useProofSession() {
         useHintStore.getState().clearAllHints();
         useGoalDescriptionStore.getState().clearAll();
         useUIStore.getState().selectNode(null);
+        useUIStore.getState().setPendingTactic(null);
 
         syncFromWorker(result.proofTree, result.sessionId, claimName, result.globalContext.theorems);
         if (previousId) void proofWorker.closeSession(previousId);

@@ -38,12 +38,13 @@ export function DetailPanel({ definitions, theorems }: DetailPanelProps) {
         {(Object.keys(TAB_LABELS) as Tab[]).map((tab) => (
           <button
             key={tab}
+            aria-pressed={activeTab === tab}
             className={`pe-detail-tab${activeTab === tab ? ' active' : ''}`}
             onClick={() => setActiveTab(tab)}
           >
             {TAB_LABELS[tab]}
             {tab === 'library' && definitions.length + theorems.length > 0 && (
-              <span className="pe-d-section-count" style={{ marginLeft: 6 }}>
+              <span className="count">
                 {definitions.length + theorems.length}
               </span>
             )}
@@ -58,11 +59,11 @@ export function DetailPanel({ definitions, theorems }: DetailPanelProps) {
           ) : selectedNode?.type === 'tactic' ? (
             <TacticDetailPanel />
           ) : (
-            <div className="pe-d-section" style={{ color: 'var(--pe-faint)', fontSize: 12 }}>
+            <p className="pe-d-section pe-note">
               {selectedNode?.type === 'lemma'
-                ? 'Connect this lemma to a goal to use it.'
+                ? 'Connect this theorem to a goal to use it.'
                 : 'Click a goal or tactic on the canvas to see its details and hints.'}
-            </div>
+            </p>
           )
         )}
         {activeTab === 'library' && (

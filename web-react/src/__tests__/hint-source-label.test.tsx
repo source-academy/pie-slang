@@ -23,10 +23,9 @@ function renderHint(source?: HintResponse['source'], explanationSource?: HintRes
 }
 
 describe('hint model attribution', () => {
-  it('shows both models and widens the card when General LLM explains a Tactic LLM suggestion', () => {
+  it('shows both models when General LLM explains a Tactic LLM suggestion', () => {
     const card = renderHint('lora', 'deepseek');
     expect(card.textContent).toContain('Tactic LLM & General LLM');
-    expect(card.firstElementChild?.classList.contains('w-[420px]')).toBe(true);
     expect(card.textContent).toContain('90%');
   });
 
@@ -34,7 +33,6 @@ describe('hint model attribution', () => {
     const card = renderHint('lora', source);
     expect(card.textContent).toContain('Tactic LLM');
     expect(card.textContent).not.toContain('General LLM');
-    expect(card.firstElementChild?.classList.contains('w-[340px]')).toBe(true);
   });
 
   it('shows only General LLM on the no-Tactic-LLM path', () => {
@@ -47,5 +45,6 @@ describe('hint model attribution', () => {
     const card = renderHint(source);
     expect(card.textContent).toContain('Rule');
     expect(card.textContent).not.toContain('LLM');
+    expect(card.textContent).not.toContain('%');
   });
 });

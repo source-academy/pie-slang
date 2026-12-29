@@ -24,7 +24,6 @@ export type { TacticType };
 export interface ContextEntry extends ProtoContextEntry {
   id: string;
   origin: "definition" | "free" | "inductive-hypothesis" | "inherited" | "introduced";
-  scopeDepth?: number; // 0 = top-level, increments per nested goal
   isNew?: boolean; // true if this entry was introduced at THIS goal (not inherited from parent)
 }
 
@@ -48,11 +47,13 @@ export interface GoalNodeData {
   goalType: string; // The type to prove
   expandedGoalType?: string; // Optinal expanded type
   context: ContextEntry[]; // Scoped context for this goal
-  status: "pending" | "in-progress" | "completed" | "todo";
+  /** "refined": a tactic reduced it to subgoals that are still open. */
+  status: "pending" | "in-progress" | "refined" | "completed" | "todo";
   parentGoalId?: string; // For scope inheritance
   completedBy?: string; // Tactic that solved this goal
   isSubtreeComplete?: boolean; // For collapse eligibility
-  depth?: number; // Scope depth in the proof tree (0 = root, increments per tactic)
+  width?: number; // Rendered width; the layout computes it from the content
+  stepCount?: number; // Tactics applied to this goal and below it
   lastTacticError?: ErrorDetail; // Most recent tactic error on this goal
   lastFailedTactic?: string; // Which tactic produced the error (e.g., "exact (same n)")
   [key: string]: unknown; // Index signature for React Flow compatibility
@@ -177,9 +178,6 @@ export interface ProofActions {
     claimName?: string,
     theorems?: GlobalEntry[],
   ) => void;
-
-  // Retrieve current worker proof tree data for script export
-  getProofTreeForWorker: () => ProofTree | null;
 
   // Proof state
   reset: () => void;

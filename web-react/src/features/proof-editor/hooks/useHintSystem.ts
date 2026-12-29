@@ -4,8 +4,15 @@ import { proofWorker } from '@/shared/lib/worker-client';
 import { useHintStore, useProofStore } from '../store';
 import type { HintLevel, TacticType } from '@pie/protocol';
 import { TACTIC_REQUIREMENTS } from '@pie/protocol';
+import type { ProofNode } from '../store/types';
+import { getTactic } from '../data/tactics';
 import type { GhostNode } from '../store/hint-store';
 import { applyTactic as triggerApplyTactic } from '../utils/tactic-callback';
+
+/** Where a tactic or hint goes below a goal, whose height depends on what it shows. */
+function belowGoal(goal: ProofNode) {
+  return { x: goal.position.x, y: goal.position.y + (goal.measured?.height ?? 130) + 44 };
+}
 
 /**
  * Hook for managing the hint system
@@ -71,10 +78,7 @@ export function useHintSystem() {
         const ghostNode: GhostNode = {
           id: `ghost-${nanoid(8)}`,
           goalId,
-          position: {
-            x: goalNode.position.x,
-            y: goalNode.position.y + 150, // Position below the goal
-          },
+          position: belowGoal(goalNode),
           hint,
           isLoading: false,
         };
@@ -193,15 +197,12 @@ export function useHintSystem() {
       {
         kind: 'tactic',
         tacticType: tacticType as TacticType,
-        displayName: tacticType,
+        displayName: getTactic(tacticType as TacticType).displayName,
         parameters: hint.parameters || {},
         status: initialStatus,
         connectedGoalId: goalId,
       },
-      {
-        x: goalNode.position.x,
-        y: goalNode.position.y + 150,
-      }
+      belowGoal(goalNode),
     );
 
     // Use the same handles and edge kind as a manual goal-to-tactic connection.

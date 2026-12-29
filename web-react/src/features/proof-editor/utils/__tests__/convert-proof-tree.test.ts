@@ -2,11 +2,11 @@ import { describe, it, expect } from "vitest";
 import {
   convertProofTreeToReactFlow,
   estimateGoalHeight,
-  GOAL_WIDTH,
+  goalWidth,
   TACTIC_HEIGHT,
-  TACTIC_WIDTH,
+  tacticWidth,
 } from "../convert-proof-tree";
-import type { GoalNode } from "../../store/types";
+import type { GoalNode, TacticNode } from "../../store/types";
 import type { ProofTree, GoalNode as ProtoGoalNode, AppliedTactic } from "@pie/protocol";
 
 function makeGoal(id: string, isComplete = false, isCurrent = false): ProtoGoalNode["goal"] {
@@ -121,9 +121,21 @@ describe("convertProofTreeToReactFlow", () => {
     const g2 = nodes.find((n) => n.id === "g2");
     const g3 = nodes.find((n) => n.id === "g3");
 
+    expect(nodes.find((n) => n.id === "g0")!.data).toMatchObject({ status: "refined", stepCount: 3 });
     expect(g1!.data.status).toBe("completed");
     expect(g2!.data.status).toBe("in-progress");
     expect(g3!.data.status).toBe("todo");
+  });
+
+  it("does not call a goal proved while a hole stands below it", () => {
+    const hole: ProtoGoalNode = {
+      goal: makeGoal("g1", true),
+      children: [],
+      completedBy: { tacticType: "exact", params: { expression: "TODO" }, displayString: "exact TODO" },
+    };
+    const root = { goal: makeGoal("g0", true), children: [hole], appliedTactic: appliedTactic("intro", "intro n") };
+    const { nodes } = convertProofTreeToReactFlow({ root, isComplete: true, currentGoalId: null });
+    expect(nodes.find((n) => n.id === "g0")!.data.status).toBe("refined");
   });
 
   it("hides the claim under proof but keeps other definitions", () => {
@@ -163,6 +175,10 @@ describe("layout", () => {
   tall.children[0].goal.type = "(= Nat n m) ".repeat(20);
   tall.children[0].goal.context = ["a", "b", "c"].map((name) => ({ name, type: "Nat", introducedBy: "intro" }));
 
+  const wide = branch("g0", branch("g1", leaf("g2", "exact 0"), leaf("g3")), leaf("g4"));
+  wide.children[0].children[0].goal.type = "(= Nat (+ n (+ m k)) (+ (+ n m) k))";
+  wide.children[0].children[0].completedBy = appliedTactic("exact", "exact (cong (associativity n m k) (+ 1))");
+
   function layout(root: ProtoGoalNode) {
     const goals = new Map<string, ProtoGoalNode["goal"]>();
     (function collect(node: ProtoGoalNode) {
@@ -172,15 +188,17 @@ describe("layout", () => {
 
     const { nodes, edges } = convertProofTreeToReactFlow({ root, isComplete: false, currentGoalId: null });
     // A position is the top centre of its node.
-    const boxes = nodes.map(({ id, type, position }) => {
-      const width = type === "goal" ? GOAL_WIDTH : TACTIC_WIDTH;
+    const boxes = nodes.map(({ id, type, position, data }) => {
+      const width = type === "goal"
+        ? goalWidth(goals.get(id)!)
+        : tacticWidth(appliedTactic("exact", (data as TacticNode["data"]).displayName));
       const height = type === "goal" ? estimateGoalHeight(goals.get(id)!) : TACTIC_HEIGHT;
       return { id, centre: position.x, left: position.x - width / 2, right: position.x + width / 2, top: position.y, bottom: position.y + height };
     });
     return { boxes, edges };
   }
 
-  it.each([["siblings", siblings], ["an uneven tree", uneven], ["a tall goal", tall]])(
+  it.each([["siblings", siblings], ["an uneven tree", uneven], ["a tall goal", tall], ["wide goals", wide]])(
     "keeps the nodes of %s apart", (_name, root) => {
       const { boxes } = layout(root);
       for (const a of boxes) {
@@ -190,6 +208,17 @@ describe("layout", () => {
           expect(overlap, `${a.id} overlaps ${b.id}`).toBe(false);
         }
       }
+    });
+
+  it.each([["siblings", siblings], ["an uneven tree", uneven], ["wide goals", wide]])(
+    "draws the subgoals of %s from left to right in order", (_name, root) => {
+      const { boxes } = layout(root);
+      const left = (node: ProtoGoalNode) => boxes.find((box) => box.id === node.goal.id)!.left;
+      (function check(node: ProtoGoalNode) {
+        const lefts = node.children.map(left);
+        expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
+        node.children.forEach(check);
+      })(root);
     });
 
   it.each([["siblings", siblings], ["an uneven tree", uneven]])(

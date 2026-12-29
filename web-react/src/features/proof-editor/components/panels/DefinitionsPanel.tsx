@@ -1,274 +1,102 @@
 import { useState } from 'react';
-import { cn } from '@/shared/lib/utils';
 import type { GlobalEntry } from '@pie/protocol';
+import { useUIStore } from '../../store';
+import { applyTheoremToGoal, targetGoalId } from '../../utils/apply-to-goal';
 
 interface DefinitionsPanelProps {
   definitions: GlobalEntry[];
   theorems: GlobalEntry[];
-  onSelect?: (name: string) => void;
 }
 
-/**
- * DefinitionsPanel Component
- *
- * Scratch-style theorem library zone showing global definitions and theorems.
- * Theorems/claims can be dragged onto the proof canvas as lemma blocks.
- * Visual style uses Scratch-like colored blocks with notch indicators.
- */
-export function DefinitionsPanel({
-  definitions,
-  theorems,
-  onSelect,
-}: DefinitionsPanelProps) {
-  const [expandedSection, setExpandedSection] = useState<'definitions' | 'theorems' | null>('theorems');
-  const [selectedItem, setSelectedItem] = useState<string | null>(null);
+/** The library: what the source proves, to drag onto a goal, and what it defines. */
+export function DefinitionsPanel({ definitions, theorems }: DefinitionsPanelProps) {
+  const [openItem, setOpenItem] = useState<string | null>(null);
+  const toggle = (name: string) => setOpenItem(openItem === name ? null : name);
 
-  const handleItemClick = (name: string) => {
-    setSelectedItem(selectedItem === name ? null : name);
-    onSelect?.(name);
-  };
+  if (definitions.length === 0 && theorems.length === 0) {
+    return <p className="pe-d-section pe-note">This source has no definitions or proved theorems yet.</p>;
+  }
 
   return (
-    <div className="flex flex-col">
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-2">
-        {/* Theorem Library Zone */}
-        {theorems.length > 0 && (
-          <Section
-            title="Theorem Library"
-            count={theorems.length}
-            expanded={expandedSection === 'theorems'}
-            onToggle={() => setExpandedSection(expandedSection === 'theorems' ? null : 'theorems')}
-            accentColor="green"
-          >
-            <div className="text-[10px] text-gray-400 px-1 mb-1">
-              Drag onto canvas to use as lemma
-            </div>
-            {theorems.map((thm) => (
-              <TheoremBlock
-                key={thm.name}
-                entry={thm}
-                isSelected={selectedItem === thm.name}
-                onClick={() => handleItemClick(thm.name)}
-              />
-            ))}
-          </Section>
-        )}
-
-        {/* Definitions Section */}
-        {definitions.length > 0 && (
-          <Section
-            title="Definitions"
-            count={definitions.length}
-            expanded={expandedSection === 'definitions'}
-            onToggle={() => setExpandedSection(expandedSection === 'definitions' ? null : 'definitions')}
-            accentColor="purple"
-          >
-            {definitions.map((def) => (
-              <DefinitionBlock
-                key={def.name}
-                entry={def}
-                isSelected={selectedItem === def.name}
-                onClick={() => handleItemClick(def.name)}
-              />
-            ))}
-          </Section>
-        )}
-
-        {/* Empty state */}
-        {definitions.length === 0 && theorems.length === 0 && (
-          <div className="text-center py-8 text-gray-500 text-sm">
-            No definitions or theorems available.
-            <br />
-            Start a proof session to see context.
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Collapsible section with accent color
- */
-function Section({
-  title,
-  count,
-  expanded,
-  onToggle,
-  accentColor,
-  children,
-}: {
-  title: string;
-  count: number;
-  expanded: boolean;
-  onToggle: () => void;
-  accentColor: 'green' | 'purple';
-  children: React.ReactNode;
-}) {
-  const accentStyles = {
-    green: 'border-l-green-400',
-    purple: 'border-l-purple-400',
-  };
-
-  return (
-    <div className={cn("rounded border bg-white border-l-[3px]", accentStyles[accentColor])}>
-      <button
-        onClick={onToggle}
-        className="flex w-full items-center justify-between p-2 text-left hover:bg-gray-50"
-      >
-        <span className="text-xs font-medium text-gray-700">
-          {title}
-          <span className="ml-1 text-gray-400">({count})</span>
-        </span>
-        <svg
-          className={cn(
-            'h-4 w-4 text-gray-400 transition-transform',
-            expanded && 'rotate-180'
-          )}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M19 9l-7 7-7-7"
-          />
-        </svg>
-      </button>
-
-      {expanded && (
-        <div className="border-t px-1 py-1 space-y-0.5">
-          {children}
-        </div>
+    <>
+      {theorems.length > 0 && (
+        <section className="pe-d-section">
+          <h4>Theorems</h4>
+          <p className="pe-note">Drag onto a goal to use it.</p>
+          {theorems.map((entry) => (
+            <LibraryItem
+              key={entry.name}
+              entry={entry}
+              isTheorem
+              isOpen={openItem === entry.name}
+              onToggle={() => toggle(entry.name)}
+            />
+          ))}
+        </section>
       )}
-    </div>
+      {definitions.length > 0 && (
+        <section className="pe-d-section">
+          <h4>Definitions</h4>
+          {definitions.map((entry) => (
+            <LibraryItem
+              key={entry.name}
+              entry={entry}
+              isOpen={openItem === entry.name}
+              onToggle={() => toggle(entry.name)}
+            />
+          ))}
+        </section>
+      )}
+    </>
   );
 }
 
-/**
- * Scratch-style theorem block — draggable onto canvas
- */
-function TheoremBlock({
+function LibraryItem({
   entry,
-  isSelected,
-  onClick,
+  isTheorem = false,
+  isOpen,
+  onToggle,
 }: {
   entry: GlobalEntry;
-  isSelected: boolean;
-  onClick: () => void;
+  isTheorem?: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
 }) {
-  const isProven = entry.kind === 'theorem';
+  const setDragging = useUIStore((s) => s.setDragging);
 
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData('application/theorem-name', entry.name);
     e.dataTransfer.setData('application/theorem-type', entry.type);
-    e.dataTransfer.setData('application/theorem-kind', entry.kind);
     e.dataTransfer.effectAllowed = 'copy';
+    setDragging(true);
+  };
+
+  const applyToGoal = () => {
+    const goalId = targetGoalId();
+    if (goalId) applyTheoremToGoal(goalId, entry.name, entry.type);
   };
 
   return (
-    <div
-      draggable
-      onDragStart={handleDragStart}
-      onClick={onClick}
-      className={cn(
-        'group rounded-md border-2 px-2 py-1.5 cursor-grab active:cursor-grabbing transition-all',
-        isProven
-          ? 'border-green-300 bg-green-50 hover:border-green-400 hover:shadow-sm'
-          : 'border-amber-300 bg-amber-50 hover:border-amber-400 hover:shadow-sm',
-        isSelected && 'ring-2 ring-primary ring-offset-1',
-      )}
-    >
-      <div className="flex items-center gap-2">
-        {/* Scratch-style notch indicator */}
-        <div className={cn(
-          "w-1.5 h-4 rounded-sm flex-shrink-0",
-          isProven ? "bg-green-400" : "bg-amber-400",
-        )} />
-        <span className={cn(
-          "text-[10px] px-1 rounded font-medium",
-          isProven ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700',
-        )}>
-          {isProven ? 'thm' : 'claim'}
-        </span>
-        <span className="font-mono text-sm font-medium truncate" title={entry.name}>
-          {entry.name}
-        </span>
-        <span className="ml-auto text-[10px] text-gray-400 group-hover:text-green-600 transition-colors">
-          ↗
-        </span>
-      </div>
-
-      {/* Show type when selected */}
-      {isSelected && (
-        <div className="mt-1.5 pl-5">
-          <div className="font-mono text-[10px] text-gray-600 bg-white/70 rounded p-1.5 break-all leading-relaxed">
-            {entry.type}
-          </div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              navigator.clipboard.writeText(entry.name);
-            }}
-            className="mt-1 text-[10px] text-blue-600 hover:text-blue-800"
-          >
-            Copy name
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Definition block — global context, non-draggable
- */
-function DefinitionBlock({
-  entry,
-  isSelected,
-  onClick,
-}: {
-  entry: GlobalEntry;
-  isSelected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <div
-      onClick={onClick}
-      className={cn(
-        'group rounded px-2 py-1.5 cursor-pointer transition-all',
-        'border border-purple-200 bg-purple-50/50 hover:bg-purple-50 hover:border-purple-300',
-        isSelected && 'bg-purple-50 border-purple-300',
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <div className="w-1.5 h-4 rounded-sm flex-shrink-0 bg-purple-400" />
-        <span className="text-[10px] px-1 rounded bg-purple-100 text-purple-700 font-medium">
-          def
-        </span>
-        <span className="font-mono text-sm font-medium truncate text-purple-800" title={entry.name}>
-          {entry.name}
-        </span>
-      </div>
-
-      {/* Show type when selected */}
-      {isSelected && (
-        <div className="mt-1.5 pl-5">
-          <div className="font-mono text-[10px] text-gray-600 bg-white/70 rounded p-1.5 break-all leading-relaxed">
-            {entry.type}
-          </div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              navigator.clipboard.writeText(entry.name);
-            }}
-            className="mt-1 text-[10px] text-blue-600 hover:text-blue-800"
-          >
-            Copy name
-          </button>
+    <div className="pe-lib-item">
+      <button
+        type="button"
+        className={`pe-lib-name${isTheorem ? ' draggable' : ''}`}
+        draggable={isTheorem}
+        onDragStart={isTheorem ? handleDragStart : undefined}
+        onDragEnd={() => setDragging(false)}
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        title={`${entry.name} : ${entry.type}`}
+      >
+        <span className="pe-kindtag">{isTheorem ? 'thm' : 'def'}</span>
+        <span className="name">{entry.name}</span>
+      </button>
+      {isOpen && (
+        <div className="pe-lib-body">
+          <div className="pe-big-type">{entry.type}</div>
+          {isTheorem && (
+            <button type="button" className="pe-btn" onClick={applyToGoal}>Use on the current goal</button>
+          )}
         </div>
       )}
     </div>

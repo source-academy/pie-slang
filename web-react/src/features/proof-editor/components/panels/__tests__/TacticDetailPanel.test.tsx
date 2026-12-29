@@ -40,12 +40,15 @@ beforeEach(() => {
   setApplyTacticCallback(apply);
   useProofStore.getState().reset();
   container = document.createElement('div');
+  // A form submits only while it is in the page.
+  document.body.append(container);
   root = createRoot(container);
   act(() => root.render(<TacticDetailPanel />));
 });
 
 afterEach(() => {
   act(() => root.unmount());
+  container.remove();
   setApplyTacticCallback(null);
   useUIStore.getState().selectNode(null);
   useProofStore.getState().reset();
@@ -86,7 +89,8 @@ describe('TacticDetailPanel', () => {
 
   it('only shows the parameters of an applied tactic', () => {
     show({ status: 'applied', parameters: { expression: 'n' } });
-    expect(container.querySelector('textarea')!.readOnly).toBe(true);
+    expect(container.querySelector('dd')!.textContent).toBe('n');
+    expect(container.querySelector('input')).toBeNull();
     expect(button('Apply')).toBeUndefined();
   });
 });

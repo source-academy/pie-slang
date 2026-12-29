@@ -6,21 +6,6 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Proof node colors (from interactive-proof-design.md)
-        goal: {
-          pending: '#f97316',    // Orange for pending goals
-          complete: '#22c55e',   // Green for completed goals
-          current: '#fbbf24',    // Amber for current goal
-        },
-        tactic: {
-          DEFAULT: '#3b82f6',    // Blue for tactic nodes
-          hover: '#2563eb',
-        },
-        lemma: {
-          DEFAULT: '#22c55e',    // Green for lemma nodes
-          hover: '#16a34a',
-        },
-        // UI colors
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

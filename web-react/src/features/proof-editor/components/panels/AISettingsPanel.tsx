@@ -1,18 +1,8 @@
 import { loggedAiFetch } from '@pie/solver/ai-call-log';
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { useHintStore } from '../../store';
-import { Sparkles, Eye, EyeOff, AlertCircle, Cpu } from 'lucide-react';
-import { cn } from '@/shared/lib/utils';
 
-/**
- * AISettingsPanel - Panel for configuring AI-powered hints
- *
- * Features:
- * - Input field for DeepSeek API key
- * - Input field for LoRA model server URL
- * - Health check indicator for Tactic LLM
- * - Status indicator for AI availability
- */
+/** Settings of the models behind the hints. Each field is saved when it loses the focus. */
 export function AISettingsPanel() {
   const apiKey = useHintStore((s) => s.apiKey);
   const generalLlmProxyUrl = useHintStore((s) => s.generalLlmProxyUrl);
@@ -22,18 +12,16 @@ export function AISettingsPanel() {
   const loraApiKey = useHintStore((s) => s.loraApiKey);
   const setLoraApiKey = useHintStore((s) => s.setLoraApiKey);
 
-  const [showKey, setShowKey] = useState(false);
   const [inputValue, setInputValue] = useState(apiKey || '');
-  const [loraInput, setLoraInput] = useState(loraServerUrl || 'http://localhost:8000');
+  const [loraInput, setLoraInput] = useState(loraServerUrl || '');
   const [loraKeyInput, setLoraKeyInput] = useState(loraApiKey || '');
-  const [showLoraKey, setShowLoraKey] = useState(false);
 
   // A Runpod serverless URL needs a Bearer token; a local server does not.
   const isRunpodUrl = loraInput.includes('runpod.ai');
 
   // Sync input fields when store values change (e.g., loaded from localStorage)
   useEffect(() => { setInputValue(apiKey || ''); }, [apiKey]);
-  useEffect(() => { setLoraInput(loraServerUrl || 'http://localhost:8000'); }, [loraServerUrl]);
+  useEffect(() => { setLoraInput(loraServerUrl || ''); }, [loraServerUrl]);
   useEffect(() => { setLoraKeyInput(loraApiKey || ''); }, [loraApiKey]);
   const [loraHealth, setLoraHealth] = useState<'unknown' | 'checking' | 'ok' | 'error'>('unknown');
 
@@ -122,243 +110,132 @@ export function AISettingsPanel() {
     }
   }, []);
 
-  const hasApiKey = !!apiKey || !!generalLlmProxyUrl;
-  const hasLoraUrl = !!loraServerUrl;
+  const hasGeneralLlm = !!apiKey || !!generalLlmProxyUrl;
 
   return (
-    <div>
-      <div className="mb-3">
-        <p className="text-sm text-muted-foreground">
-          Configure AI-powered hints. The Tactic LLM suggests tactics,
-          and General LLM explains them educationally.
-        </p>
-      </div>
+    <div className="pe-settings">
+      <p>Hints work without a key, using built-in rules. A model gives better ones and explains them.</p>
 
-      {/* Tactic LLM URL */}
-      <div className="mb-4">
-        <label className="mb-1 flex items-center gap-1.5 text-sm font-medium">
-          <Cpu className="h-3.5 w-3.5" />
-          Tactic LLM Server
-        </label>
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <input
-              type="text"
-              className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-              placeholder="http://localhost:8000"
-              value={loraInput}
-              onChange={(e) => setLoraInput(e.target.value)}
-              onBlur={handleSaveLoraUrl}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSaveLoraUrl();
-              }}
-            />
-            {/* Health indicator */}
-            <span className={cn(
-              'absolute right-2 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rounded-full',
-              loraHealth === 'ok' && 'bg-green-500',
-              loraHealth === 'error' && 'bg-red-500',
-              loraHealth === 'checking' && 'bg-yellow-500 animate-pulse',
-              loraHealth === 'unknown' && 'bg-gray-300',
-            )} />
-          </div>
-          {hasLoraUrl && (
-            <button
-              className="rounded-md bg-gray-200 px-3 py-2 text-sm hover:bg-gray-300"
-              onClick={handleClearLoraUrl}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Local: <code className="rounded bg-gray-100 px-1">python training/serve.py --adapter &lt;path&gt;</code>.
-          Cloud: paste your Runpod endpoint <code className="rounded bg-gray-100 px-1">https://api.runpod.ai/v2/&lt;id&gt;</code>.
+      <Field
+        id="lora-url"
+        label="Tactic model server (optional)"
+        placeholder="http://localhost:8000"
+        value={loraInput}
+        onChange={setLoraInput}
+        onSave={handleSaveLoraUrl}
+        onClear={loraServerUrl ? handleClearLoraUrl : undefined}
+      >
+        {loraServerUrl && loraHealth === 'checking' && <p className="pe-note" role="status">Checking the server…</p>}
+        {loraServerUrl && loraHealth === 'ok' && <p className="pe-note ok" role="status">The server answers.</p>}
+        {loraServerUrl && loraHealth === 'error' && (
+          <p className="pe-err-text" role="status">No answer from {loraServerUrl}. Is the server running?</p>
+        )}
+        <p className="pe-note">
+          Suggests tactics. Run <code>python training/serve.py --adapter &lt;path&gt;</code>, or give a Runpod
+          endpoint, <code>https://api.runpod.ai/v2/&lt;id&gt;</code>.
         </p>
-      </div>
+      </Field>
 
-      {/* LoRA server Bearer token — only relevant for Runpod serverless */}
       {isRunpodUrl && (
-        <div className="mb-4">
-          <label className="mb-1 flex items-center gap-1.5 text-sm font-medium">
-            <Cpu className="h-3.5 w-3.5" />
-            Runpod API Key
-          </label>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <input
-                type={showLoraKey ? 'text' : 'password'}
-                className="w-full rounded-md border bg-background px-3 py-2 pr-10 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                placeholder="rpa_..."
-                value={loraKeyInput}
-                onChange={(e) => setLoraKeyInput(e.target.value)}
-                onBlur={handleSaveLoraKey}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSaveLoraKey();
-                }}
-              />
-              <button
-                type="button"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600"
-                onClick={() => setShowLoraKey(!showLoraKey)}
-              >
-                {showLoraKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-            {!!loraApiKey && (
-              <button
-                className="rounded-md bg-gray-200 px-3 py-2 text-sm hover:bg-gray-300"
-                onClick={handleClearLoraKey}
-              >
-                Clear
-              </button>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Sent as <code className="rounded bg-gray-100 px-1">Authorization: Bearer</code>.
-            Stored only in your browser. First hint after idle may take ~30-60s (cold start).
-          </p>
-        </div>
-      )}
-
-      {/* API Key input */}
-      <div className="mb-3">
-        <label className="mb-1 block text-sm font-medium">
-          General LLM API Key (DeepSeek)
-        </label>
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <input
-              type={showKey ? 'text' : 'password'}
-              className="w-full rounded-md border bg-background px-3 py-2 pr-10 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
-              placeholder="sk-..."
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onBlur={handleSaveKey}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSaveKey();
-              }}
-            />
-            <button
-              type="button"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600"
-              onClick={() => setShowKey(!showKey)}
-            >
-              {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          {!!apiKey && (
-            <button
-              className="rounded-md bg-gray-200 px-3 py-2 text-sm hover:bg-gray-300"
-              onClick={handleClearKey}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
-
-      {generalLlmProxyUrl && !apiKey && (
-        <p className="mb-3 text-xs text-gray-500">
-          Provided by the course server. A key entered here is used instead.
-        </p>
-      )}
-
-      {/* Get API key link */}
-      <div className="mb-3">
-        <a
-          href="https://platform.deepseek.com/api_keys"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sm text-purple-600 hover:text-purple-800 hover:underline"
+        <Field
+          id="lora-key"
+          label="Runpod API key"
+          isSecret
+          placeholder="rpa_…"
+          value={loraKeyInput}
+          onChange={setLoraKeyInput}
+          onSave={handleSaveLoraKey}
+          onClear={loraApiKey ? handleClearLoraKey : undefined}
         >
-          Get a General LLM API key (DeepSeek) →
-        </a>
+          <p className="pe-note">
+            Stored only in this browser. The first hint after a pause can take a minute while the server starts.
+          </p>
+        </Field>
+      )}
+
+      <Field
+        id="deepseek-key"
+        label="DeepSeek API key (optional)"
+        isSecret
+        placeholder="sk-…"
+        value={inputValue}
+        onChange={setInputValue}
+        onSave={handleSaveKey}
+        onClear={apiKey ? handleClearKey : undefined}
+      >
+        <p className="pe-note">
+          Explains hints and puts goals in plain English.{' '}
+          {generalLlmProxyUrl && !apiKey
+            ? 'This site provides one; a key entered here is used instead.'
+            : 'Stored only in this browser.'}{' '}
+          <a className="pe-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">
+            Get a key
+          </a>
+        </p>
+      </Field>
+
+      <p className="pe-settings-mode">
+        Hints now use{' '}
+        {loraServerUrl && loraHealth !== 'error'
+          ? hasGeneralLlm ? 'the tactic model, explained by DeepSeek' : 'the tactic model'
+          : hasGeneralLlm ? 'DeepSeek' : 'the built-in rules'}
+        .
+      </p>
+    </div>
+  );
+}
+
+function Field({
+  id,
+  label,
+  isSecret = false,
+  placeholder,
+  value,
+  onChange,
+  onSave,
+  onClear,
+  children,
+}: {
+  id: string;
+  label: string;
+  isSecret?: boolean;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  /** Given once there is a saved value. */
+  onClear?: () => void;
+  children?: ReactNode;
+}) {
+  const [isShown, setIsShown] = useState(false);
+  return (
+    <div className="pe-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="pe-field-row">
+        <input
+          id={id}
+          className="pe-input"
+          type={isSecret && !isShown ? 'password' : 'text'}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={onSave}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') onSave();
+          }}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {isSecret && value && (
+          <button type="button" className="pe-btn" onClick={() => setIsShown(!isShown)} aria-label={`${isShown ? 'Hide' : 'Show'} the ${label}`}>
+            {isShown ? 'Hide' : 'Show'}
+          </button>
+        )}
+        {onClear && (
+          <button type="button" className="pe-btn" onClick={onClear} aria-label={`Clear the ${label}`}>Clear</button>
+        )}
       </div>
-
-      {/* Status */}
-      {hasLoraUrl && loraHealth === 'ok' && hasApiKey && (
-        <div className="rounded-md border border-green-200 bg-green-50 p-3">
-          <div className="flex items-start gap-2">
-            <Cpu className="mt-0.5 h-4 w-4 text-green-600" />
-            <div>
-              <p className="text-sm font-medium text-green-800">
-                Tactic LLM + General LLM Active
-              </p>
-              <p className="text-xs text-green-600">
-                The Tactic LLM suggests a tactic, then General LLM explains
-                it educationally at each hint level.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {hasLoraUrl && loraHealth === 'ok' && !hasApiKey && (
-        <div className="rounded-md border border-green-200 bg-green-50 p-3">
-          <div className="flex items-start gap-2">
-            <Cpu className="mt-0.5 h-4 w-4 text-green-600" />
-            <div>
-              <p className="text-sm font-medium text-green-800">
-                Tactic LLM Active (no explanation)
-              </p>
-              <p className="text-xs text-green-600">
-                Tactic predictions are powered by the Tactic LLM.
-                Add a General LLM API key (DeepSeek) for educational explanations.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {hasLoraUrl && loraHealth === 'error' && (
-        <div className="rounded-md border border-red-200 bg-red-50 p-3">
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 text-red-500" />
-            <div>
-              <p className="text-sm font-medium text-red-800">
-                Tactic LLM Unreachable
-              </p>
-              <p className="text-xs text-red-600">
-                Cannot connect to {loraServerUrl}. Is the server running?
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {!hasLoraUrl && hasApiKey && (
-        <div className="rounded-md border border-purple-200 bg-purple-50 p-3">
-          <div className="flex items-start gap-2">
-            <Sparkles className="mt-0.5 h-4 w-4 text-purple-500" />
-            <div>
-              <p className="text-sm font-medium text-purple-800">
-                General LLM Hints Active
-              </p>
-              <p className="text-xs text-purple-600">
-                Using General LLM for both prediction and explanation.
-                Add a Tactic LLM server for tactic predictions.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {!hasLoraUrl && !hasApiKey && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-3">
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 text-amber-500" />
-            <div>
-              <p className="text-sm font-medium text-amber-800">
-                Using Rule-Based Hints
-              </p>
-              <p className="text-xs text-amber-600">
-                Without a model server or API key, hints use simple pattern matching.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+      {children}
     </div>
   );
 }

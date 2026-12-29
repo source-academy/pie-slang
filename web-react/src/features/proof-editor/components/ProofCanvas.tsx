@@ -12,16 +12,15 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
+import { Dialog } from "@/shared/components/Dialog";
 import { useProofStore, useUIStore, isValidConnection, useClearManualPositions, useHasManualPositions, useCollapsedBranches, useHasCollapsedBranches, useExpandAllBranches } from "../store";
 import { nodeTypes } from "./nodes";
 import { setRequestHintCallback } from "./nodes/GoalNode";
-import { getEdgeStyle } from "./edges";
 import type {
   ProofNode,
   GoalNode,
   TacticNode,
   LemmaNode,
-  TacticNodeData,
 } from "../store/types";
 import type { TacticType } from "@pie/protocol";
 import { TACTIC_REQUIREMENTS } from "@pie/protocol";
@@ -30,10 +29,25 @@ import { useHintSystem } from "../hooks/useHintSystem";
 import { useHintStore } from "../store/hint-store";
 import { TACTICS } from "../data/tactics";
 import { applyTactic as triggerApplyTactic } from "../utils/tactic-callback";
+import { acceptsTactic } from "../utils/goal-status";
 
 // Nodes are placed by their top centre so parents and children line up
 // whatever width their content gives them.
 const NODE_ORIGIN: [number, number] = [0.5, 0];
+
+const EDGE_STYLE = { stroke: "var(--pe-edge)", strokeWidth: 1.5 };
+const HINT_EDGE_STYLE = { stroke: "var(--pe-accent)", strokeWidth: 1.5, strokeDasharray: "5,5" };
+
+function miniMapColor(node: Node): string {
+  if (node.type === "ghost") return "var(--pe-accent)";
+  if (node.type !== "goal") return "var(--pe-edge)";
+  switch ((node as GoalNode).data.status) {
+    case "completed": return "var(--pe-ok)";
+    case "in-progress":
+    case "todo": return "var(--pe-warn)";
+    default: return "var(--pe-line)";
+  }
+}
 
 /**
  * ProofCanvas Component
@@ -41,17 +55,14 @@ const NODE_ORIGIN: [number, number] = [0.5, 0];
  * The main proof visualization canvas using React Flow.
  * Renders the proof tree with custom goal, tactic, and lemma nodes.
  */
-export function ProofCanvas() {
+export function ProofCanvas({ emptyMessage }: { emptyMessage: string }) {
   const { screenToFlowPosition, zoomIn, zoomOut, fitView } = useReactFlow();
 
-  // State for delete confirmation dialog
-  const [deleteConfirmation, setDeleteConfirmation] = useState<{
-    nodeId: string;
+  // The deletion that waits for the user's answer.
+  const [deletion, setDeletion] = useState<{
     nodeName: string;
+    answer: (isConfirmed: boolean) => void;
   } | null>(null);
-  const [pendingChanges, setPendingChanges] = useState<
-    NodeChange<ProofNode>[] | null
-  >(null);
 
   // Get state from stores
   const nodes = useProofStore((s) => s.nodes);
@@ -101,9 +112,6 @@ export function ProofCanvas() {
     return () => setRequestHintCallback(null);
   }, [requestHint]);
 
-  /**
-   * Intercept node changes to warn before deleting applied tactics
-   */
   const handleNodesChange = useCallback(
     (changes: NodeChange<ProofNode>[]) => {
       // Hint positions live in hint-store, not proof-store.
@@ -117,68 +125,31 @@ export function ProofCanvas() {
         if (change.type === 'remove') hintStore.dismissGhostNode(ghosts.get(change.id)!);
       }
       changes = changes.filter(change => !('id' in change) || !ghosts.has(change.id));
-      if (changes.length === 0) return;
-      // Check if any of the changes are removing an applied tactic
-      const removeChanges = changes.filter((c) => c.type === "remove");
-
-      for (const change of removeChanges) {
-        if (change.type !== "remove") continue;
-
-        const nodeToRemove = nodes.find((n) => n.id === change.id);
-        if (!nodeToRemove) continue;
-
-        // Check if it's an applied tactic
-        if (nodeToRemove.type === "tactic") {
-          const tacticData = nodeToRemove.data as TacticNodeData;
-          if (tacticData.status === "applied") {
-            // Show confirmation dialog
-            setDeleteConfirmation({
-              nodeId: change.id,
-              nodeName: tacticData.displayName,
-            });
-            setPendingChanges(changes);
-            return; // Don't apply changes yet
-          }
-        }
-
-        // Check if it's a completed goal (also shouldn't be deleted easily)
-        if (nodeToRemove.type === "goal") {
-          const goalData = nodeToRemove.data;
-          if (goalData.status === "completed") {
-            setDeleteConfirmation({
-              nodeId: change.id,
-              nodeName: `Goal: ${goalData.goalType.substring(0, 30)}...`,
-            });
-            setPendingChanges(changes);
-            return; // Don't apply changes yet
-          }
-        }
-      }
-
-      // No applied tactics being removed, proceed normally
-      onNodesChange(changes);
+      if (changes.length > 0) onNodesChange(changes);
     },
-    [nodes, onNodesChange],
+    [onNodesChange],
   );
 
-  /**
-   * Confirm deletion of applied tactic
-   */
-  const handleConfirmDelete = useCallback(() => {
-    if (pendingChanges) {
-      onNodesChange(pendingChanges);
-    }
-    setDeleteConfirmation(null);
-    setPendingChanges(null);
-  }, [pendingChanges, onNodesChange]);
-
-  /**
-   * Cancel deletion
-   */
-  const handleCancelDelete = useCallback(() => {
-    setDeleteConfirmation(null);
-    setPendingChanges(null);
-  }, []);
+  // Asks before a step of the proof is deleted. React Flow waits for the answer
+  // with the node's edges too, so that cancelling keeps everything.
+  const handleBeforeDelete = useCallback(
+    ({ nodes: deleted }: { nodes: ProofNode[] }): Promise<boolean> => {
+      const step = deleted.find((n) =>
+        n.type === "tactic" ? n.data.status === "applied" : n.type === "goal" && n.data.status === "completed",
+      );
+      if (!step) return Promise.resolve(true);
+      return new Promise((resolve) => {
+        setDeletion({
+          nodeName: step.type === "tactic" ? step.data.displayName : "this proved goal",
+          answer: (isConfirmed) => {
+            setDeletion(null);
+            resolve(isConfirmed);
+          },
+        });
+      });
+    },
+    [],
+  );
 
   /**
    * Enhanced onConnect handler that:
@@ -293,10 +264,10 @@ export function ProofCanvas() {
     [nodes, storeOnConnect, updateNode],
   );
 
-  // Handle node click for selection
-  const onNodeClick: NodeMouseHandler<ProofNode> = useCallback(
+  // Handle node click for selection. A hint stands for its goal.
+  const onNodeClick: NodeMouseHandler = useCallback(
     (_event, node) => {
-      selectNode(node.id);
+      selectNode(node.type === "ghost" ? (node.data as GhostTacticNodeData).goalId : node.id);
     },
     [selectNode],
   );
@@ -359,14 +330,13 @@ export function ProofCanvas() {
       const theoremName = event.dataTransfer.getData("application/theorem-name");
       if (theoremName) {
         const theoremType = event.dataTransfer.getData("application/theorem-type");
-        const theoremKind = event.dataTransfer.getData("application/theorem-kind") as "definition" | "claim" | "proven";
 
         const newNodeId = addLemmaNode(
           {
             kind: "lemma",
             name: theoremName,
             type: theoremType,
-            source: theoremKind || "claim",
+            source: "proven",
           },
           position,
         );
@@ -402,30 +372,18 @@ export function ProofCanvas() {
       // Basic structural validation
       if (!isValidConnection(conn, nodes)) return false;
 
-      // Logic check: Prevent connecting to goals that are already completed or marked as todo
+      // Logic check: only an open goal takes a tactic
       const sourceNode = nodes.find((n) => n.id === conn.source);
       const targetNode = nodes.find((n) => n.id === conn.target);
 
       if (sourceNode?.type === "goal" && targetNode?.type === "tactic") {
-        const goalData = sourceNode.data as { status?: string };
-        if (goalData.status === "completed" || goalData.status === "todo") {
-          return false;
-        }
+        return acceptsTactic(sourceNode.data.status);
       }
 
       return true;
     },
     [nodes],
   );
-
-  // Apply edge styles based on edge type
-  const styledEdges = useMemo(() => {
-    return edges.map((edge) => ({
-      ...edge,
-      style: getEdgeStyle(edge.data?.kind),
-      animated: false, // No animated edges - use solid lines
-    }));
-  }, [edges]);
 
   // Create ghost nodes from hint state
   const ghostNodes = useMemo(() => {
@@ -454,6 +412,18 @@ export function ProofCanvas() {
 
     return ghosts;
   }, [goalHints, acceptGhostNode, dismissGhostNode, getMoreDetail]);
+
+  // A new hint opens below its goal, which can be outside the view.
+  const newestHint = ghostNodes.at(-1);
+  const newestHintId = newestHint?.id;
+  const hintedGoalId = newestHint?.data.goalId;
+  useEffect(() => {
+    if (!newestHintId || !hintedGoalId) return;
+    const frame = requestAnimationFrame(() => {
+      fitView({ nodes: [{ id: hintedGoalId }, { id: newestHintId }], padding: 0.2, maxZoom: 1, duration: 200 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [newestHintId, hintedGoalId, fitView]);
 
   // Compute which nodes should be hidden due to branch collapse
   const hiddenNodeIds = useMemo(() => {
@@ -498,23 +468,19 @@ export function ProofCanvas() {
       target: ghost.id,
       sourceHandle: "goal-output",
       targetHandle: "ghost-input",
-      style: {
-        stroke: "#a855f7",
-        strokeWidth: 2,
-        strokeDasharray: "5,5",
-      },
-      animated: true,
+      style: HINT_EDGE_STYLE,
     }));
   }, [ghostNodes]);
 
   // Combine regular edges with ghost edges, hiding edges connected to hidden nodes
   const allEdges = useMemo(() => {
-    const visibleStyledEdges = styledEdges.map(edge => ({
+    const treeEdges = edges.map(edge => ({
       ...edge,
+      style: EDGE_STYLE,
       hidden: hiddenNodeIds.has(edge.source) || hiddenNodeIds.has(edge.target),
     }));
-    return [...visibleStyledEdges, ...ghostEdges];
-  }, [styledEdges, ghostEdges, hiddenNodeIds]);
+    return [...treeEdges, ...ghostEdges];
+  }, [edges, ghostEdges, hiddenNodeIds]);
 
   return (
     <div className="relative h-full w-full">
@@ -522,6 +488,7 @@ export function ProofCanvas() {
         nodes={allNodes}
         edges={allEdges}
         onNodesChange={handleNodesChange}
+        onBeforeDelete={handleBeforeDelete}
         onEdgesChange={onEdgesChange}
         onConnect={handleConnect}
         isValidConnection={handleIsValidConnection}
@@ -543,39 +510,39 @@ export function ProofCanvas() {
           type: "smoothstep",
           animated: false,
         }}
-        connectionLineStyle={{ stroke: "#94a3b8", strokeWidth: 2 }}
+        connectionLineStyle={EDGE_STYLE}
         proOptions={{
           hideAttribution: true,
         }}
       >
-        <Background color="#e5e7eb" gap={16} />
+        <Background color="var(--pe-line)" gap={16} />
 
         {/* Bottom-left: zoom controls + optional Reset/Expand */}
         <Panel position="bottom-left">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
             {/* Zoom toolbar */}
             <div className="pe-zoom">
               <button
                 onClick={() => zoomIn({ duration: 200 })}
-                title="Zoom in"
+                title="Zoom in" aria-label="Zoom in"
               >
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M6.5 2v9M2 6.5h9" /></svg>
               </button>
               <button
                 onClick={() => zoomOut({ duration: 200 })}
-                title="Zoom out"
+                title="Zoom out" aria-label="Zoom out"
               >
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M2 6.5h9" /></svg>
               </button>
               <button
                 onClick={() => fitView({ padding: 0.2, duration: 300 })}
-                title="Fit view"
+                title="Fit view" aria-label="Fit view"
               >
                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M1 4V1h3M12 4V1H9M1 9v3h3M12 9v3H9" /></svg>
               </button>
             </div>
 
-            {/* Reset Layout / Expand All — only when relevant */}
+            {/* Reset layout / Expand all — only when relevant */}
             {hasManualPositions && (
               <button
                 onClick={clearManualPositions}
@@ -583,7 +550,7 @@ export function ProofCanvas() {
                 className="pe-canvas-btn"
               >
                 <svg width="12" height="12" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M15.312 11.424a5.5 5.5 0 01-9.201 2.466l-.312-.311h2.433a.75.75 0 000-1.5H3.989a.75.75 0 00-.75.75v4.242a.75.75 0 001.5 0v-2.43l.31.31a7 7 0 0011.712-3.138.75.75 0 00-1.449-.39zm1.23-3.723a.75.75 0 00.219-.53V2.929a.75.75 0 00-1.5 0V5.36l-.31-.31A7 7 0 003.239 8.188a.75.75 0 101.448.389A5.5 5.5 0 0113.89 6.11l.311.31h-2.432a.75.75 0 000 1.5h4.243a.75.75 0 00.53-.219z" clipRule="evenodd" /></svg>
-                Reset Layout
+                Reset layout
               </button>
             )}
             {hasCollapsedBranches && (
@@ -593,76 +560,30 @@ export function ProofCanvas() {
                 className="pe-canvas-btn"
               >
                 <svg width="12" height="12" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" /></svg>
-                Expand All
+                Expand all
               </button>
             )}
           </div>
         </Panel>
         {nodes.length > 8 && <MiniMap
-          nodeStrokeColor={(node) => {
-            if (node.type === "goal") {
-              const data = node.data as { status?: string };
-              if (data.status === "completed") return "#22c55e";
-              if (data.status === "in-progress") return "#fbbf24";
-              if (data.status === "todo") return "#e879f9";
-              return "#f97316";
-            }
-            if (node.type === "tactic") return "#3b82f6";
-            if (node.type === "lemma") return "#22c55e";
-            if (node.type === "ghost") return "#a855f7"; // Purple for ghost nodes
-            return "#6b7280";
-          }}
-          nodeColor={(node) => {
-            if (node.type === "goal") {
-              const data = node.data as { status?: string };
-              if (data.status === "completed") return "#dcfce7";
-              if (data.status === "in-progress") return "#fef3c7";
-              if (data.status === "todo") return "#fce7f3";
-              return "#ffedd5";
-            }
-            if (node.type === "tactic") return "#dbeafe";
-            if (node.type === "lemma") return "#dcfce7";
-            if (node.type === "ghost") return "#f3e8ff"; // Light purple for ghost nodes
-            return "#f3f4f6";
-          }}
-          maskColor="rgba(0, 0, 0, 0.1)"
-          className="!bottom-24 !right-4"
+          nodeColor={miniMapColor}
+          pannable
+          ariaLabel="Overview of the proof"
         />}
       </ReactFlow>
 
       {!sessionId && (
-        <div className="pe-canvas-empty">The proof of the selected claim appears here.</div>
+        <div className="pe-canvas-empty">{emptyMessage}</div>
       )}
 
-      {/* Delete confirmation dialog */}
-      {deleteConfirmation && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="mx-4 max-w-md rounded-lg bg-white p-6 shadow-xl">
-            <h3 className="mb-2 text-lg font-semibold text-gray-900">
-              Delete Applied Tactic?
-            </h3>
-            <p className="mb-4 text-sm text-gray-600">
-              You are about to delete{" "}
-              <strong>{deleteConfirmation.nodeName}</strong>. This will
-              invalidate the current proof and you will need to restart or
-              re-apply tactics.
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                className="rounded-md px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
-                onClick={handleCancelDelete}
-              >
-                Cancel
-              </button>
-              <button
-                className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-                onClick={handleConfirmDelete}
-              >
-                Delete Anyway
-              </button>
-            </div>
+      {deletion && (
+        <Dialog title={`Delete ${deletion.nodeName}?`} onClose={() => deletion.answer(false)}>
+          <p>The canvas then no longer shows the whole proof, and you will have to restart it.</p>
+          <div className="pe-form-actions">
+            <button className="pe-btn" onClick={() => deletion.answer(false)}>Cancel</button>
+            <button className="pe-btn danger" onClick={() => deletion.answer(true)}>Delete</button>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );
