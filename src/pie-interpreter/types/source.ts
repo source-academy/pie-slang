@@ -81,7 +81,6 @@ export abstract class Source {
   public check(ctx: Context, renames: Renaming, type: V.Value): Perhaps<C.Core> {
     const ok = new PerhapsM<C.Core>("ok");
     const out = this.checkOut(ctx, renames, type);
-    // SendPieInfo(srcLoc(input), ['has-type', readBackType(Γ, tv)!]);
     return goOn(
       [[ok, () => out]],
       () => new go(ok.value)
@@ -273,7 +272,7 @@ export class WhichNat extends Source {
   }
 
   public prettyPrint(): string {
-    return `(which-nat ${this.target.prettyPrint()} 
+    return `(which-Nat ${this.target.prettyPrint()} 
               ${this.base.prettyPrint()} 
               ${this.step.prettyPrint()})`;
   }
@@ -305,7 +304,7 @@ export class IterNat extends Source {
   }
 
   public prettyPrint(): string {
-    return `(iter-nat ${this.target.prettyPrint()} 
+    return `(iter-Nat ${this.target.prettyPrint()} 
               ${this.base.prettyPrint()} 
               ${this.step.prettyPrint()})`;
   }
@@ -337,7 +336,7 @@ export class RecNat extends Source {
   }
 
   public prettyPrint(): string {
-    return `(rec-nat ${this.target.prettyPrint()} 
+    return `(rec-Nat ${this.target.prettyPrint()} 
               ${this.base.prettyPrint()} 
               ${this.step.prettyPrint()})`;
   }
@@ -371,7 +370,7 @@ export class IndNat extends Source {
   }
 
   public prettyPrint(): string {
-    return `(ind-nat ${this.target.prettyPrint()} 
+    return `(ind-Nat ${this.target.prettyPrint()} 
               ${this.motive.prettyPrint()} 
               ${this.base.prettyPrint()} 
               ${this.step.prettyPrint()})`;
@@ -453,7 +452,7 @@ export class Arrow extends Source {
   }
 
   public prettyPrint(): string {
-    return `(-> ${this.arg1.prettyPrint()} ${this.arg2.prettyPrint()} ${this.args.map(arg => arg.prettyPrint()).join(' ')})`;
+    return `(-> ${this.arg1.prettyPrint()} ${[this.arg2, ...this.args].map(arg => arg.prettyPrint()).join(' ')})`;
   }
 
   public toString(): string {
@@ -556,7 +555,7 @@ export class Pi extends Source {
   }
 
   public prettyPrint(): string {
-    return `(Π ${this.binders.map(binder => `(${binder.binder.varName} ${binder.type.prettyPrint()})`).join(' ')} 
+    return `(Π (${this.binders.map(binder => `(${binder.binder.varName} ${binder.type.prettyPrint()})`).join(' ')}) 
             ${this.body.prettyPrint()})`;
   }
 
@@ -637,7 +636,7 @@ export class Lambda extends Source {
   }
 
   public prettyPrint(): string {
-    return `(lambda ${this.binders.map(binder => binder.varName).join(' ')} ${this.body.prettyPrint()})`;
+    return `(lambda (${this.binders.map(binder => binder.varName).join(' ')}) ${this.body.prettyPrint()})`;
   }
 
   public toString(): string {
@@ -726,7 +725,7 @@ export class Sigma extends Source {
   }
 
   public prettyPrint(): string {
-    return `(Σ ${this.binders.map(binder => `(${binder.binder.varName} ${binder.type.prettyPrint()})`).join(' ')} 
+    return `(Σ (${this.binders.map(binder => `(${binder.binder.varName} ${binder.type.prettyPrint()})`).join(' ')}) 
             ${this.body.prettyPrint()})`;
   }
 
@@ -1013,7 +1012,7 @@ export class Sole extends Source {
   }
 
   public prettyPrint(): string {
-    return 'Sole';
+    return 'sole';
   }
 
 }
@@ -1161,7 +1160,7 @@ export class RecList extends Source {
   }
 
   public prettyPrint(): string {
-    return `(rec-list ${this.target.prettyPrint()} 
+    return `(rec-List ${this.target.prettyPrint()} 
               ${this.base.prettyPrint()} 
               ${this.step.prettyPrint()})`;
   }
@@ -1194,7 +1193,7 @@ export class IndList extends Source {
   }
 
   public prettyPrint(): string {
-    return `(ind-list ${this.target.prettyPrint()} 
+    return `(ind-List ${this.target.prettyPrint()} 
               ${this.motive.prettyPrint()} 
               ${this.base.prettyPrint()} 
               ${this.step.prettyPrint()})`;
@@ -1739,11 +1738,11 @@ export class IndVec extends Source {
   }
 
   public prettyPrint(): string {
-    return `ind-Vec ${this.length.prettyPrint()}
+    return `(ind-Vec ${this.length.prettyPrint()}
               ${this.target.prettyPrint()}
               ${this.motive.prettyPrint()}
               ${this.base.prettyPrint()}
-              ${this.step.prettyPrint()}`;
+              ${this.step.prettyPrint()})`;
   }
 
   public toString(): string {
@@ -1960,7 +1959,7 @@ export class Application extends Source {
   }
 
   public prettyPrint(): string {
-    return `(${this.func.prettyPrint()} ${this.arg.prettyPrint()} ${this.args.map(arg => arg.prettyPrint()).join(' ')})`;
+    return `(${this.func.prettyPrint()} ${[this.arg, ...this.args].map(arg => arg.prettyPrint()).join(' ')})`;
   }
 
   public toString(): string {
@@ -2229,7 +2228,6 @@ export class ConstructorApplication extends Source {
   }
 
   protected synthHelper(_ctx: Context, _renames: Renaming): Perhaps<C.The> {
-    // return Synth.synthConstructorApplication(ctx, renames, this);
     throw new Error('Method not implemented.');
   }
 

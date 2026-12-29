@@ -225,7 +225,7 @@ export function makeElimList(stx: Syntax, target: string, motive?: S.Source): Ta
   return new EliminateListTactic(syntaxToLocation(stx), target, motive);
 }
 
-export function makeElimVec(stx: Syntax, target: string, motive: S.Source, length: S.Source): Tactic {
+export function makeElimVec(stx: Syntax, target: string, motive?: S.Source, length?: S.Source): Tactic {
   return new EliminateVecTactic(syntaxToLocation(stx), target, motive, length);
 }
 

@@ -79,10 +79,9 @@ export function rename(renames: Renaming, x: string): string {
   return rename ? rename : x;
 }
 
-// Function to extend the Renaming list with a new pair
+// The new pair comes last, because an inner binder shadows an outer one of the same name.
 export function extendRenaming(renames: Renaming, from: string, to: string): Renaming {
-  const newRenames = new Map([[from, to], ...renames]);
-  return newRenames;
+  return new Map([...renames, [from, to]]);
 }
 
 // ### Check the form of judgment Γ ⊢ c ≡ c type
@@ -108,7 +107,7 @@ export function convert(ctx: Context, where: Location, type: Value, from: Value,
   } else {
     return new stop(
       where,
-      new Message([`The terms ${from.prettyPrint()} and ${to.prettyPrint()} are not the same ${type.prettyPrint()}.`])
+      new Message([`The terms ${fromE.prettyPrint()} and ${toE.prettyPrint()} are not the same ${type.readBackType(ctx).prettyPrint()}.`])
     );
   }
 }

@@ -518,56 +518,80 @@ export class Parser {
   }
 
   public static parseToTactics(element: Element): Tactic {
-    let parsee = getValue(element);
-    if (parsee in TACTIC_NAME_ALIASES) parsee = TACTIC_NAME_ALIASES[parsee];
-    const elems = (element as Extended.List).elements;
+    if (!(element instanceof Extended.List) || element.elements.length === 0) {
+      throw new Error('Expected a tactic in parentheses, e.g. (intro n)');
+    }
+    const elems = element.elements;
+    const head = getValue(element);
+    const parsee = Object.hasOwn(TACTIC_NAME_ALIASES, head) ? TACTIC_NAME_ALIASES[head] : head;
 
-    const requireArg = (tactic: string, index: number): Atomic.Symbol => {
-      const arg = elems[index] as Atomic.Symbol | undefined;
-      if (!arg || arg.value === undefined) {
-        throw new Error(`Tactic '${tactic}' requires a variable name as argument ${index}`);
+    const optionalName = (index: number): string | undefined => {
+      const arg = elems[index];
+      if (arg === undefined) return undefined;
+      if (!(arg instanceof Atomic.Symbol)) {
+        throw new Error(`Tactic '${parsee}' requires a variable name as argument ${index}`);
       }
-      return arg;
+      return arg.value;
+    };
+
+    const requireName = (index: number): string => {
+      const name = optionalName(index);
+      if (name === undefined) {
+        throw new Error(`Tactic '${parsee}' requires a variable name as argument ${index}`);
+      }
+      return name;
+    };
+
+    const optionalExpr = (index: number): S.Source | undefined =>
+      elems[index] === undefined ? undefined : this.parseElements(elems[index] as Element);
+
+    const requireExpr = (index: number): S.Source => {
+      const expr = optionalExpr(index);
+      if (expr === undefined) {
+        throw new Error(`Tactic '${parsee}' requires an expression as argument ${index}`);
+      }
+      return expr;
     };
 
     if (parsee === 'exact') {
       return Maker.makeExact(
         locationToSyntax('exact', element.location),
-        this.parseElements(elems[1] as Element)
+        requireExpr(1)
       );
     } else if (parsee === 'intro') {
       return Maker.makeIntro(
         locationToSyntax('intro', element.location),
-        requireArg('intro', 1).value
+        optionalName(1)
       );
     } else if (parsee === 'exists') {
       return Maker.makeExists(
         locationToSyntax('exists', element.location),
-        this.parseElements(elems[1] as Element),
-        requireArg('exists', 2).value
+        requireExpr(1),
+        optionalName(2)
       );
     } else if (parsee === 'elim-Nat') {
       return Maker.makeElimNat(
         locationToSyntax('elim-Nat', element.location),
-        requireArg('elim-Nat', 1).value
+        requireName(1)
       );
     } else if (parsee === 'elim-List') {
       return Maker.makeElimList(
         locationToSyntax('elim-List', element.location),
-        requireArg('elim-List', 1).value,
-        elems[2] ? this.parseElements(elems[2] as Element) : undefined
+        requireName(1),
+        optionalExpr(2)
       );
     } else if (parsee === 'elim-Vec') {
       return Maker.makeElimVec(
         locationToSyntax('elim-Vec', element.location),
-        requireArg('elim-Vec', 1).value,
-        this.parseElements(elems[2] as Element),
-        this.parseElements(elems[3] as Element));
+        requireName(1),
+        // The motive and the length are given together or not at all.
+        elems.length > 2 ? requireExpr(2) : undefined,
+        elems.length > 2 ? requireExpr(3) : undefined);
     } else if (parsee === 'elim-Equal') {
       return Maker.makeElimEqual(
         locationToSyntax('elim-Equal', element.location),
-        requireArg('elim-Equal', 1).value,
-        elems[2] ? this.parseElements(elems[2] as Element) : undefined
+        requireName(1),
+        optionalExpr(2)
       );
     } else if (parsee === 'go-Left') {
       return Maker.makeLeftTactic(
@@ -580,8 +604,8 @@ export class Parser {
     } else if (parsee === 'elim-Either') {
       return Maker.makeElimEither(
         locationToSyntax('elim-Either', element.location),
-        requireArg('elim-Either', 1).value,
-        elems[2] ? this.parseElements(elems[2] as Element) : undefined
+        requireName(1),
+        optionalExpr(2)
       );
     } else if (parsee === 'split-Pair') {
       return Maker.makeSplit(
@@ -590,8 +614,8 @@ export class Parser {
     } else if (parsee === 'elim-Absurd') {
       return Maker.makeElimAbsurd(
         locationToSyntax('elim-Absurd', element.location),
-        requireArg('elim-Absurd', 1).value,
-        elems[2] ? this.parseElements(elems[2] as Element) : undefined
+        requireName(1),
+        optionalExpr(2)
       );
     } else if (parsee === 'then') {
       const innerTactics = elems.slice(1).map((x: Expression) => this.parseToTactics(x as Element));
@@ -602,40 +626,37 @@ export class Parser {
     } else if (parsee === 'apply') {
       return Maker.makeApplyTactic(
         locationToSyntax('apply', element.location),
-        this.parseElements(elems[1] as Element)
+        requireExpr(1)
       );
     } else if (parsee === 'symm') {
       return Maker.makeSymmetryTactic(
         locationToSyntax('symm', element.location)
       );
     } else if (parsee === 'trans') {
-      const transElem = element as Extended.List;
-      if (transElem.elements[2]) {
+      if (elems[2]) {
         // 2-arg form: (trans proof1 proof2) — forward, closes goal
         return Maker.makeForwardTransTactic(
           locationToSyntax('trans', element.location),
-          this.parseElements(transElem.elements[1] as Element),
-          this.parseElements(transElem.elements[2] as Element)
+          requireExpr(1),
+          requireExpr(2)
         );
       }
       // 1-arg form: (trans middle) — branching, creates 2 subgoals
       return Maker.makeTransitivityTactic(
         locationToSyntax('trans', element.location),
-        this.parseElements(transElem.elements[1] as Element)
+        requireExpr(1)
       );
     } else if (parsee === 'cong') {
-      const congElem = element as Extended.List;
       return Maker.makeCongTactic(
         locationToSyntax('cong', element.location),
-        this.parseElements(congElem.elements[1] as Element),
-        this.parseElements(congElem.elements[2] as Element)
+        requireExpr(1),
+        requireExpr(2)
       );
     } else if (parsee === 'rewrite') {
-      const rewriteElem = element as Extended.List;
       return Maker.makeRewriteTactic(
         locationToSyntax('rewrite', element.location),
-        this.parseElements(rewriteElem.elements[1] as Element),
-        rewriteElem.elements[2] ? this.parseElements(rewriteElem.elements[2] as Element) : undefined
+        requireExpr(1),
+        optionalExpr(2)
       );
     }
     throw new Error(`Unexpected tactic: '${parsee}'. Valid tactics: intro, exact, exists, elim-Nat, elim-List, elim-Vec, elim-Equal, elim-Either, elim-Absurd, go-Left, go-Right, split-Pair, apply, symm, trans, cong, rewrite, then`);

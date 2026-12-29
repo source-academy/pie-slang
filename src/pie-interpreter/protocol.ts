@@ -177,13 +177,13 @@ export interface ApplyTacticRequest {
   params?: TacticParams;
 }
 
-/** Response from applying a tactic. */
 /** What a failed tactic reports beyond its message, for display on the goal. */
 export type ErrorDetail =
   | { kind: "type-mismatch"; expected: string; got: string; message: string }
   | { kind: "pi-type-hint"; lemmaName: string; paramCount: number; message: string }
   | { kind: "generic"; message: string };
 
+/** Response from applying a tactic. */
 export interface ApplyTacticResponse {
   success: boolean;
   /** Updated proof tree after tactic application. */

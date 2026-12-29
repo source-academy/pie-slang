@@ -495,7 +495,7 @@ export class synthesizer {
         } else {
           return new stop(
             location,
-            new Message([`car requires a Pair type, but was used as a: ${val}.`])
+            new Message([`car requires a Pair type, but was used as a: ${val.readBackType(context).prettyPrint()}.`])
           );
         }
       }
@@ -523,7 +523,7 @@ export class synthesizer {
         } else {
           return new stop(
             location,
-            new Message([`cdr requires a Pair type, but was used as a: ${val}.`])
+            new Message([`cdr requires a Pair type, but was used as a: ${val.readBackType(context).prettyPrint()}.`])
           );
         }
       }
@@ -907,7 +907,7 @@ export class synthesizer {
         } else {
           return new stop(
             location,
-            new Message([`Expected =, got ${result1} and ${result2}.`])
+            new Message([`Expected =, got ${result1.readBackType(context).prettyPrint()} and ${result2.readBackType(context).prettyPrint()}.`])
           );
         }
       }

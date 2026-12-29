@@ -1,7 +1,8 @@
 import { ProofState, Goal, ProofTreeData } from './proofstate';
 import { Tactic, ThenTactic } from './tactics';
-import { Context, Claim} from '../utils/context';
+import { Context, getClaim } from '../utils/context';
 
+import { Value } from '../types/value';
 import { Location } from '../utils/locations';
 import { Perhaps, go, stop, Message } from '../types/utils';
 
@@ -9,15 +10,13 @@ export class ProofManager {
   public currentState: ProofState | undefined = undefined;
 
   public startProof(name: string, context: Context, location: Location): Perhaps<string> {
+    const claim = getClaim(context, location, name);
+    if (claim instanceof stop) return claim;
+    const type = (claim as go<Value>).result;
 
-    const claim = context.get(name);
-    if (! (claim instanceof Claim)) {
-      return new stop(location, new Message([`${name} is not a valid type or has already been proved`]));
-    }
+    this.currentState = ProofState.initialize(context, type, location);
 
-    this.currentState = ProofState.initialize(context, claim.type, location);
-
-    return new go(`Started proof of ${name}` + `\nCurrent goal: \n${claim.type.readBackType(context).prettyPrint()}`);
+    return new go(`Started proof of ${name}` + `\nCurrent goal: \n${type.readBackType(context).prettyPrint()}`);
   }
 
 
