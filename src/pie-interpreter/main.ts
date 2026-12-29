@@ -6,9 +6,15 @@ import { prettyPrintCore } from './unparser/pretty';
 import { addClaimToContext, addDefineToContext, addDefineTacticallyToContext, addDefineTacticallyInteractive, Define, initCtx, InteractiveProofState } from './utils/context';
 import { The } from './types/core';
 import { readBack } from './evaluator/utils';
+import { clearQueue } from './solver/todo-solver';
+
+function stopToError(result: stop): Error {
+  return new Error(`${result.message} at ${result.where}`);
+}
 
 function evaluatePieInternal(str: string, verbose: boolean = false): string {
   const astList = schemeParse(str);
+  clearQueue();
   let ctx = initCtx;
   let renaming = new Map<string, string>();
   let output = "";
@@ -19,14 +25,14 @@ function evaluatePieInternal(str: string, verbose: boolean = false): string {
       if (result instanceof go) {
         ctx = result.result;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof Definition) {
       const result = addDefineToContext(ctx, src.name, src.location, src.expr);
       if (result instanceof go) {
         ctx = result.result;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof SamenessCheck) {
       const result = checkSame(ctx, src.location, src.type, src.left, src.right);
@@ -34,7 +40,7 @@ function evaluatePieInternal(str: string, verbose: boolean = false): string {
           // check-same verifies equality but does not modify the context
           // -- fallthrough on success!
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof TypeDefinition) {
       // Handle datatype definition
@@ -47,7 +53,7 @@ function evaluatePieInternal(str: string, verbose: boolean = false): string {
         ctx = result.result.context;
         output += result.result.message;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else {
       const result = represent(ctx, src);
@@ -55,7 +61,7 @@ function evaluatePieInternal(str: string, verbose: boolean = false): string {
         const core = result.result as The;
         output += `${prettyPrintCore(core.expr)}: ${prettyPrintCore(core.type)}\n`;
       } else if (result instanceof stop) {
-        throw new Error(`${result.message} at ${result.where}`);
+        throw stopToError(result);
       }
     }
   }
@@ -85,6 +91,7 @@ export function evaluatePieVerbose(str: string): string {
  */
 export function evaluatePieAndGetContext(str: string): { output: string; context: import('./utils/context').Context } {
   const astList = schemeParse(str);
+  clearQueue();
   let ctx = initCtx;
   let renaming = new Map<string, string>();
   let output = "";
@@ -95,21 +102,21 @@ export function evaluatePieAndGetContext(str: string): { output: string; context
       if (result instanceof go) {
         ctx = result.result;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof Definition) {
       const result = addDefineToContext(ctx, src.name, src.location, src.expr);
       if (result instanceof go) {
         ctx = result.result;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof SamenessCheck) {
       const result = checkSame(ctx, src.location, src.type, src.left, src.right);
       if (result instanceof go) {
         // check-same verifies equality but does not modify the context
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof TypeDefinition) {
       const [newCtx, newRenaming] = src.normalizeConstructor(ctx, renaming);
@@ -121,7 +128,7 @@ export function evaluatePieAndGetContext(str: string): { output: string; context
         ctx = result.result.context;
         output += result.result.message;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else {
       const result = represent(ctx, src);
@@ -129,7 +136,7 @@ export function evaluatePieAndGetContext(str: string): { output: string; context
         const core = result.result as The;
         output += `${prettyPrintCore(core.expr)}: ${prettyPrintCore(core.type)}\n`;
       } else if (result instanceof stop) {
-        throw new Error(`${result.message} at ${result.where}`);
+        throw stopToError(result);
       }
     }
   }
@@ -160,6 +167,7 @@ export async function evaluatePieInteractive(
 ): Promise<{ output: string; context: import('./utils/context').Context }> {
   const maxSteps = options?.maxSteps ?? 100;
   const astList = schemeParse(str);
+  clearQueue();
   let ctx = initCtx;
   let renaming = new Map<string, string>();
   let output = "";
@@ -171,21 +179,21 @@ export async function evaluatePieInteractive(
       if (result instanceof go) {
         ctx = result.result;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof Definition) {
       const result = addDefineToContext(ctx, src.name, src.location, src.expr);
       if (result instanceof go) {
         ctx = result.result;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof SamenessCheck) {
       const result = checkSame(ctx, src.location, src.type, src.left, src.right);
       if (result instanceof go) {
         // check-same verifies equality but does not modify the context
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else if (src instanceof TypeDefinition) {
       const [newCtx, newRenaming] = src.normalizeConstructor(ctx, renaming);
@@ -200,7 +208,7 @@ export async function evaluatePieInteractive(
         ctx = result.result.context;
         output += result.result.message;
       } else if (result instanceof stop) {
-        throw new Error("" + result.where + result.message);
+        throw stopToError(result);
       }
     } else {
       const result = represent(ctx, src);
@@ -208,7 +216,7 @@ export async function evaluatePieInteractive(
         const core = result.result as The;
         output += `${prettyPrintCore(core.expr)}: ${prettyPrintCore(core.type)}\n`;
       } else if (result instanceof stop) {
-        throw new Error(`${result.message} at ${result.where}`);
+        throw stopToError(result);
       }
     }
   }

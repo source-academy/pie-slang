@@ -30,6 +30,7 @@ import {
 import { pieDeclarationParser, Declaration, Claim, Definition, DefineTactically, schemeParse } from '../../../pie-interpreter/parser/parser';
 import { Context, initCtx, addClaimToContext, addDefineToContext, addDefineTacticallyToContext, TacticalResult } from '../../../pie-interpreter/utils/context';
 import { go, stop } from '../../../pie-interpreter/types/utils';
+import { clearQueue } from '../../../pie-interpreter/solver/todo-solver';
 
 
 // Interface for type checking results
@@ -640,7 +641,8 @@ function typeCheckPieDocument(document: TextDocument): TypeCheckResult {
     const text = document.getText();
     const diagnostics: Diagnostic[] = [];
     let context = initCtx;
-    
+    clearQueue();
+
     try {
         // Parse the document into declarations
         const declarations = parsePieDeclarations(text);
@@ -846,12 +848,10 @@ function processDefineTacticallyDeclaration(defineTactically: DefineTactically, 
 async function validateTextDocument(textDocument: TextDocument): Promise<void> {
 	// Perform type checking
 	const result = typeCheckPieDocument(textDocument);
-	// let problems = 0;
 	const diagnostics: Diagnostic[] = [];
 
 	// Add type checking diagnostics
 	diagnostics.push(...result.diagnostics);
-	// problems += result.diagnostics.length;
 
 	// Send the computed diagnostics to VSCode.
 	connection.sendDiagnostics({ uri: textDocument.uri, diagnostics });

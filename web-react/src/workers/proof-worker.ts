@@ -132,7 +132,6 @@ function buildProofTree(rawData: any): ProofTree {
   };
 }
 
-/** Create an empty proof tree for error responses. */
 /** Names in a proof script of the tactics that applyTactic builds through the script parser. */
 const SCRIPT_TACTIC_NAMES: Partial<Record<TacticType, string>> = {
   symm: "symm",
@@ -152,6 +151,7 @@ function withoutExpressionLocation(message: string): string {
   return message.replace(/\s+at \S+:\d+:\d+\s*$/, "");
 }
 
+/** Create an empty proof tree for error responses. */
 function emptyProofTree(): ProofTree {
   return {
     root: {
@@ -216,6 +216,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
       const { go, stop } = await import("@pie/types/utils");
       const { Position } = await import("@scheme/transpiler/types/location");
       const { sugarType } = await import("@pie/unparser/sugar");
+      const { clearQueue } = await import("@pie/solver/todo-solver");
 
       // Parse source code
       const astList = schemeParse(sourceCode);
@@ -223,6 +224,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
         throw new Error("Failed to parse source code");
       }
 
+      clearQueue();
       let ctx = initCtx;
       const definitions: GlobalEntry[] = [];
       const theorems: GlobalEntry[] = [];
@@ -377,6 +379,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
       const { Location, Syntax } = await import("@pie/utils/locations");
       const { Position } = await import("@scheme/transpiler/types/location");
       const { sugarType } = await import("@pie/unparser/sugar");
+      const { clearQueue } = await import("@pie/solver/todo-solver");
 
       // Create a dummy location
       const pos = new Position(1, 0);
@@ -414,6 +417,7 @@ const proofWorkerAPI: ProofWorkerAPI = {
 
       // Build context and track definitions/claims for globalContext
       console.log("[ProofWorker] Building context...");
+      clearQueue();
       let ctx = initCtx;
       const globalDefinitions: GlobalEntry[] = [];
       const globalTheorems: GlobalEntry[] = [];
