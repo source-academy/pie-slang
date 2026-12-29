@@ -28,7 +28,8 @@ import type {
 } from "./types";
 import { convertProofTreeToReactFlow } from "../utils/convert-proof-tree";
 import { generateProofScript } from "../utils/generate-proof-script";
-import type { ProofTree, GlobalEntry } from "@pie/protocol";
+import { TACTIC_REQUIREMENTS } from "@pie/protocol";
+import type { ProofTree, GlobalEntry, GoalNode as ProtoGoalNode } from "@pie/protocol";
 
 // Track positions during drag (outside store to avoid re-renders)
 const draggingPositions = new Map<string, { x: number; y: number }>();
@@ -37,24 +38,18 @@ const draggingPositions = new Map<string, { x: number; y: number }>();
 const initialState: ProofState = {
   nodes: [],
   edges: [],
-  rootGoalId: null,
-  isProofComplete: false,
   isComplete: false,
   sessionId: null,
-  lastSyncedState: null,
   proofTreeData: null,
   claimName: null,
-  history: [],
-  historyIndex: -1,
   manualPositions: new Map(),
   collapsedBranches: new Set(),
-  autoCollapseEnabled: true,
 };
 
 /**
  * Proof Store
  *
- * Manages the proof tree state including nodes, edges, and history.
+ * Manages the proof tree state including nodes and edges.
  * Syncs with the proof worker for tactic application.
  */
 export const useProofStore = create<ProofStore>()(
@@ -77,9 +72,6 @@ export const useProofStore = create<ProofStore>()(
             data,
           };
           state.nodes.push(node);
-          if (!state.rootGoalId) {
-            state.rootGoalId = id;
-          }
         });
         return id;
       },
@@ -117,50 +109,6 @@ export const useProofStore = create<ProofStore>()(
           const node = state.nodes.find((n) => n.id === id);
           if (node) {
             Object.assign(node.data, data);
-          }
-        });
-      },
-
-      removeNode: (id) => {
-        set((state) => {
-          // Check if we're removing an applied tactic node
-          const nodeToRemove = state.nodes.find((n) => n.id === id);
-          const isAppliedTactic =
-            nodeToRemove?.type === "tactic" &&
-            (nodeToRemove.data as TacticNodeData).status === "applied";
-
-          // Capture parent goal ID before deleting edges
-          let parentGoalIdToReset: string | undefined;
-          if (isAppliedTactic) {
-            const parentEdge = state.edges.find(
-              (e) => e.target === id && e.data?.kind === "goal-to-tactic",
-            );
-            parentGoalIdToReset = parentEdge?.source;
-          }
-
-          // Remove the node and its edges
-          state.nodes = state.nodes.filter((n) => n.id !== id);
-          state.edges = state.edges.filter(
-            (e) => e.source !== id && e.target !== id,
-          );
-
-          // If we removed an applied tactic, mark proof as incomplete.
-          // Reset only the directly connected parent goal to pending.
-          // The next syncFromWorker() call will re-establish correct status.
-          if (isAppliedTactic) {
-            state.isProofComplete = false;
-            state.proofTreeData = null;
-
-            if (parentGoalIdToReset) {
-              const parentGoal = state.nodes.find(
-                (n) => n.id === parentGoalIdToReset,
-              );
-              if (parentGoal && parentGoal.type === "goal") {
-                const goalData = parentGoal.data as GoalNodeData;
-                goalData.status = "pending";
-                goalData.completedBy = undefined;
-              }
-            }
           }
         });
       },
@@ -211,76 +159,6 @@ export const useProofStore = create<ProofStore>()(
         });
       },
 
-      removeEdge: (id) => {
-        set((state) => {
-          state.edges = state.edges.filter((e) => e.id !== id);
-        });
-      },
-
-      /**
-       * Delete a tactic node and cascade delete all downstream nodes.
-       * Also reverts the parent goal to 'pending' status.
-       * Saves a snapshot before deletion for undo support.
-       */
-      deleteTacticCascade: (tacticId: string) => {
-        // Save snapshot BEFORE deletion for undo
-        get().saveSnapshot();
-
-        set((state) => {
-          // Find the tactic node
-          const tacticNode = state.nodes.find((n) => n.id === tacticId && n.type === "tactic");
-
-          // Derive parent goal from tactic ID pattern
-          let parentGoalId: string | undefined;
-          if (tacticId.startsWith("tactic-for-")) {
-            parentGoalId = tacticId.replace("tactic-for-", "");
-          } else if (tacticId.startsWith("tactic-completing-")) {
-            parentGoalId = tacticId.replace("tactic-completing-", "");
-          } else if (tacticNode?.type === "tactic") {
-            parentGoalId = (tacticNode.data as TacticNodeData).connectedGoalId;
-          }
-
-          // Helper to get all child node IDs recursively
-          const getDescendantIds = (nodeId: string): string[] => {
-            const descendants: string[] = [];
-            const childEdges = state.edges.filter((e) => e.source === nodeId);
-            for (const edge of childEdges) {
-              descendants.push(edge.target);
-              descendants.push(...getDescendantIds(edge.target));
-            }
-            return [...new Set(descendants)];
-          };
-
-          // Get all descendant nodes to delete
-          const nodesToDelete = new Set([tacticId, ...getDescendantIds(tacticId)]);
-
-          // Remove all descendant nodes
-          state.nodes = state.nodes.filter((n) => !nodesToDelete.has(n.id));
-
-          // Remove all edges connected to deleted nodes
-          state.edges = state.edges.filter(
-            (e) => !nodesToDelete.has(e.source) && !nodesToDelete.has(e.target),
-          );
-
-          // Revert parent goal to 'pending' status
-          if (parentGoalId) {
-            const parentGoal = state.nodes.find((n) => n.id === parentGoalId);
-            if (parentGoal && parentGoal.type === "goal") {
-              (parentGoal.data as GoalNodeData).status = "pending";
-              (parentGoal.data as GoalNodeData).completedBy = undefined;
-            }
-          }
-
-          // Invalidate proof state
-          state.isProofComplete = false;
-          state.isComplete = false;
-          state.proofTreeData = null;
-        });
-
-        // Save snapshot AFTER deletion so redo can restore the post-deletion state
-        get().saveSnapshot();
-      },
-
       // ================================================
       // Sync from Worker
       // ================================================
@@ -295,7 +173,12 @@ export const useProofStore = create<ProofStore>()(
           proofTree,
           claimName ?? get().claimName ?? undefined,
         );
-        const { manualPositions } = get();
+        const isNewSession = sessionId !== get().sessionId;
+        // Goal IDs repeat across proofs, so what is stored under them belongs to one session.
+        const manualPositions = isNewSession
+          ? new Map<string, { x: number; y: number }>()
+          : get().manualPositions;
+        const previousTree = isNewSession ? null : get().proofTreeData;
 
         // Preserve existing lemma nodes or create new ones from theorems
         let lemmaNodes: ProofNode[];
@@ -325,9 +208,11 @@ export const useProofStore = create<ProofStore>()(
         }
 
         // Preserve existing custom edges connected to lemma nodes
-        const existingLemmaEdges = get().edges.filter(
-          (e) => get().nodes.find((n) => n.id === e.source && n.type === "lemma")
-        );
+        const existingLemmaEdges = isNewSession
+          ? []
+          : get().edges.filter((e) =>
+              get().nodes.find((n) => n.id === e.source && n.type === "lemma"),
+            );
 
         // Build a map of node IDs to their auto-calculated positions
         const autoPositions = new Map<string, { x: number; y: number }>();
@@ -400,12 +285,7 @@ export const useProofStore = create<ProofStore>()(
         const mergedEdges = [...existingLemmaEdges, ...edges];
 
         set((state) => {
-          // Clear stale collapsedBranches when starting a new proof session.
-          // A new session is indicated by a new claimName being provided that
-          // differs from the current one. Within the same session (e.g. after
-          // applying a tactic), claimName is not passed, so collapse state is
-          // preserved.
-          if (claimName && claimName !== state.claimName) {
+          if (isNewSession) {
             state.collapsedBranches = new Set();
             state.manualPositions = new Map();
           }
@@ -413,94 +293,25 @@ export const useProofStore = create<ProofStore>()(
           state.nodes = mergedNodes;
           state.edges = mergedEdges;
           state.sessionId = sessionId;
-          state.rootGoalId = proofTree.root.goal.id;
-          state.isProofComplete = proofTree.isComplete;
           state.isComplete = proofTree.isComplete;
-          state.lastSyncedState = { nodes: mergedNodes, edges: mergedEdges };
           state.proofTreeData = proofTree;
           if (claimName) {
             state.claimName = claimName;
           }
 
-          // Auto-collapse completed subtrees
-          if (state.autoCollapseEnabled) {
-            const findCollapsibleNodes = (node: typeof proofTree.root): string[] => {
-              const result: string[] = [];
-              // A node is collapsible if its subtree is complete AND it has visual
-              // descendants: either subgoal children or a completing tactic node
-              const hasVisualDescendants = node.children.length > 0 || !!node.completedBy;
-              if (node.isSubtreeComplete && hasVisualDescendants) {
-                result.push(node.goal.id);
-              }
-              // Check children for collapsible subtrees (only if this node is not complete)
-              // This prevents nested collapse (if parent is collapsed, don't also collapse children)
-              if (!node.isSubtreeComplete) {
-                node.children.forEach(child => {
-                  result.push(...findCollapsibleNodes(child));
-                });
-              }
-              return result;
-            };
-
-            const collapsibleIds = findCollapsibleNodes(proofTree.root);
-            collapsibleIds.forEach(id => {
-              // Only auto-collapse if not already expanded by user
-              if (!state.collapsedBranches.has(id)) {
-                state.collapsedBranches.add(id);
-              }
-            });
+          // Collapse only what this step completed, so a branch the user
+          // expanded again stays open.
+          const alreadyCompleted = new Set(
+            previousTree ? findCollapsibleGoals(previousTree.root) : [],
+          );
+          for (const id of findCollapsibleGoals(proofTree.root)) {
+            if (!alreadyCompleted.has(id)) state.collapsedBranches.add(id);
           }
-        });
-      },
-
-      setClaimName: (name: string) => {
-        set((state) => {
-          state.claimName = name;
         });
       },
 
       getProofTreeForWorker: () => {
         return get().proofTreeData;
-      },
-
-      // ================================================
-      // History (Undo/Redo)
-      // ================================================
-
-      saveSnapshot: () => {
-        set((state) => {
-          const snapshot = {
-            nodes: JSON.parse(JSON.stringify(state.nodes)) as ProofNode[],
-            edges: JSON.parse(JSON.stringify(state.edges)) as ProofEdge[],
-            timestamp: Date.now(),
-          };
-          // Truncate any redo history
-          state.history = state.history.slice(0, state.historyIndex + 1);
-          state.history.push(snapshot);
-          state.historyIndex = state.history.length - 1;
-        });
-      },
-
-      undo: () => {
-        set((state) => {
-          if (state.historyIndex > 0) {
-            state.historyIndex -= 1;
-            const snapshot = state.history[state.historyIndex];
-            state.nodes = snapshot.nodes;
-            state.edges = snapshot.edges;
-          }
-        });
-      },
-
-      redo: () => {
-        set((state) => {
-          if (state.historyIndex < state.history.length - 1) {
-            state.historyIndex += 1;
-            const snapshot = state.history[state.historyIndex];
-            state.nodes = snapshot.nodes;
-            state.edges = snapshot.edges;
-          }
-        });
       },
 
       // ================================================
@@ -526,8 +337,18 @@ export const useProofStore = create<ProofStore>()(
       },
 
       clearManualPositions: () => {
+        const { proofTreeData } = get();
+        const autoPositions = new Map(
+          proofTreeData
+            ? convertProofTreeToReactFlow(proofTreeData).nodes.map((n) => [n.id, n.position])
+            : [],
+        );
         set((state) => {
           state.manualPositions.clear();
+          for (const node of state.nodes) {
+            const position = autoPositions.get(node.id);
+            if (position) node.position = position;
+          }
         });
       },
 
@@ -548,12 +369,6 @@ export const useProofStore = create<ProofStore>()(
       expandAllBranches: () => {
         set((state) => {
           state.collapsedBranches.clear();
-        });
-      },
-
-      setAutoCollapseEnabled: (enabled: boolean) => {
-        set((state) => {
-          state.autoCollapseEnabled = enabled;
         });
       },
 
@@ -590,7 +405,7 @@ export const useProofStore = create<ProofStore>()(
 
             // If we removed an applied tactic, invalidate proof and reset goals
             if (isAppliedTactic) {
-              state.isProofComplete = false;
+              state.isComplete = false;
               state.proofTreeData = null;
 
               // Also update any goal nodes that were marked complete/todo by this tactic
@@ -666,6 +481,15 @@ export const useProofStore = create<ProofStore>()(
 );
 
 /**
+ * The topmost goals whose subtree is proved and has something to hide: subgoals
+ * or a completing tactic.
+ */
+function findCollapsibleGoals(node: ProtoGoalNode): string[] {
+  if (!node.isSubtreeComplete) return node.children.flatMap(findCollapsibleGoals);
+  return node.children.length > 0 || node.completedBy ? [node.goal.id] : [];
+}
+
+/**
  * Determine the edge data based on source and target nodes and connection handles
  */
 function getConnectionData(
@@ -697,18 +521,8 @@ function getConnectionData(
     return { kind: "lemma-to-tactic" };
   }
 
-  // Goal → Lemma (Direct Application or Context binding)
+  // Goal → Lemma (Direct Application)
   if (source.type === "goal" && target.type === "lemma") {
-    if (connection.sourceHandle?.startsWith("ctx-")) {
-      const contextVarId = connection.sourceHandle.replace("ctx-", "");
-      // Get the parameter name from the target handle (e.g., lemma-input-x -> x)
-      const paramName = connection.targetHandle?.replace("lemma-input-", "") || "";
-      return {
-        kind: "context-to-lemma",
-        contextVarId,
-        paramName
-      };
-    }
     return { kind: "goal-to-lemma" };
   }
 
@@ -759,15 +573,13 @@ export function isValidConnection(
   if (sourceNode.type === "lemma" && targetNode.type === "tactic") {
     return (
       connection.sourceHandle === "lemma-output" &&
-      connection.targetHandle === "context-input"
+      connection.targetHandle === "context-input" &&
+      TACTIC_REQUIREMENTS[targetNode.data.tacticType].expression === true
     );
   }
 
-  // Goal → Lemma (Direct Application & Context Binding)
+  // Goal → Lemma (Direct Application)
   if (sourceNode.type === "goal" && targetNode.type === "lemma") {
-    if (connection.sourceHandle?.startsWith("ctx-")) {
-      return connection.targetHandle?.startsWith("lemma-input-") ?? false;
-    }
     return (
       connection.sourceHandle === "goal-output" &&
       connection.targetHandle === "lemma-input"
@@ -786,25 +598,6 @@ export function isValidConnection(
   return false;
 }
 
-// Convenience selectors
-export const useProofNodes = () => useProofStore((s) => s.nodes);
-export const useProofEdges = () => useProofStore((s) => s.edges);
-export const useIsProofComplete = () => useProofStore((s) => s.isProofComplete);
-export const useSessionId = () => useProofStore((s) => s.sessionId);
-export const useProofTreeData = () => useProofStore((s) => s.proofTreeData);
-export const useClaimName = () => useProofStore((s) => s.claimName);
-export const useClaimNameFromProof = () => useProofStore((s) => s.claimName);
-
-// Global context selector (builds context from root goal)
-export const useGlobalContext = () =>
-  useProofStore((s) => {
-    const rootGoal = s.nodes.find(
-      (n) => n.type === "goal" && n.id === s.rootGoalId,
-    );
-    if (!rootGoal) return [];
-    return (rootGoal.data as import("./types").GoalNodeData).context || [];
-  });
-
 // Position management selectors
 export const useHasManualPositions = () =>
   useProofStore((s) => s.manualPositions.size > 0);
@@ -814,7 +607,6 @@ export const useClearManualPositions = () =>
 // Branch collapse selectors
 export const useCollapsedBranches = () => useProofStore((s) => s.collapsedBranches);
 export const useHasCollapsedBranches = () => useProofStore((s) => s.collapsedBranches.size > 0);
-export const useToggleBranchCollapse = () => useProofStore((s) => s.toggleBranchCollapse);
 export const useExpandAllBranches = () => useProofStore((s) => s.expandAllBranches);
 
 // Selector for generated proof script
@@ -823,6 +615,3 @@ export const useGeneratedProofScript = () =>
     if (!s.proofTreeData || !s.claimName) return null;
     return generateProofScript(s.proofTreeData, s.claimName);
   });
-
-
-

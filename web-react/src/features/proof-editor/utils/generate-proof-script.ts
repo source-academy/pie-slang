@@ -90,34 +90,3 @@ function generateTacticsFromNode(
 
   return lines.join('\n');
 }
-
-/**
- * Generate a minimal proof script showing just the tactics in order.
- * This is a flattened view without the full define-tactically structure.
- */
-export function generateFlatTacticList(proofTree: ProofTree): string[] {
-  const tactics: string[] = [];
-  collectTactics(proofTree.root, tactics);
-  return tactics;
-}
-
-/**
- * Recursively collect all tactics from the tree in depth-first order.
- */
-function collectTactics(node: ProtoGoalNode, tactics: string[]): void {
-  // Add completing tactic for leaf nodes
-  if (node.completedBy && node.children.length === 0) {
-    tactics.push(node.completedBy.displayString);
-    return;
-  }
-
-  // Add applied tactic
-  if (node.appliedTactic) {
-    tactics.push(node.appliedTactic.displayString);
-  }
-
-  // Process children
-  for (const child of node.children) {
-    collectTactics(child, tactics);
-  }
-}

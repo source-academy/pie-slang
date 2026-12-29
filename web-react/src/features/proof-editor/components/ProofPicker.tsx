@@ -25,7 +25,7 @@ export function ProofPicker({
     <select
       id="proof-select"
       className="pe-select pe-claim-select"
-      value={selectedClaim ?? ""}
+      value={isEmpty ? "" : (selectedClaim ?? "")}
       onChange={(e) => onSelect(e.target.value)}
       disabled={disabled || isEmpty}
     >

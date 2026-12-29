@@ -6,15 +6,18 @@ import { TacticPalette } from '@/features/proof-editor/components/panels/TacticP
 import { SourceCodePanel } from '@/features/proof-editor/components/panels/SourceCodePanel';
 import { AISettingsPanel } from '@/features/proof-editor/components/panels/AISettingsPanel';
 import { useProofSession } from '@/features/proof-editor/hooks/useProofSession';
-import { useKeyboardShortcuts } from '@/features/proof-editor/hooks/useKeyboardShortcuts';
 import { useProofStore } from '@/features/proof-editor/store';
 import { useExampleStore } from '@/features/proof-editor/store/example-store';
 import { useMetadataStore } from '@/features/proof-editor/store/metadata-store';
 import { setApplyTacticCallback, type ApplyTacticOptions } from '@/features/proof-editor/utils/tactic-callback';
 import { generateProofScript } from '@/features/proof-editor/utils/generate-proof-script';
+import { insertProofScript } from '@/features/proof-editor/utils/insert-proof-script';
 import { chooseClaim } from '@/features/proof-editor/utils/choose-claim';
 import { EXAMPLES } from '@/features/proof-editor/data/examples';
 import type { GlobalEntry } from '@pie/protocol';
+
+/** How long typing must pause before the claims are listed again. */
+const SCAN_DELAY_MS = 500;
 
 const SOURCE_COLLAPSED_KEY = 'pie.sourceCollapsed';
 
@@ -35,7 +38,7 @@ function writeSourceCollapsed(collapsed: boolean) {
 }
 
 function AppContent() {
-  const { applyTactic, startSession, scan, sessionId } = useProofSession();
+  const { isLoading, error, clearError, applyTactic, startSession, scan, sessionId } = useProofSession();
   const updateNode = useProofStore((s) => s.updateNode);
   const nodes = useProofStore((s) => s.nodes);
   const isComplete = useProofStore((s) => s.isComplete);
@@ -46,11 +49,11 @@ function AppContent() {
   const [foundClaims, setFoundClaims] = useState<GlobalEntry[]>([]);
   const [foundTheorems, setFoundTheorems] = useState<GlobalEntry[]>([]);
   const [selectedProof, setSelectedProof] = useState<string | null>(null);
-  // Track previous claims list (used by scan effect)
-  const prevFoundClaimsRef = useRef<GlobalEntry[]>([]);
-
-  // Use keyboard shortcuts hook
-  useKeyboardShortcuts();
+  // For the scan, which reads the choice when it finishes but must not run again because of it.
+  const selectedProofRef = useRef(selectedProof);
+  useEffect(() => {
+    selectedProofRef.current = selectedProof;
+  }, [selectedProof]);
 
   // Use example store
   const selectedExample = useExampleStore((s) => s.selectedExample);
@@ -63,6 +66,8 @@ function AppContent() {
   const globalContext = useMetadataStore((s) => s.globalContext);
   const activeClaimName = useProofStore((s) => s.claimName);
 
+  const isSelectedProofOpen = sessionId !== null && activeClaimName === selectedProof;
+
   const setSourcePanelCollapsed = useCallback((collapsed: boolean) => {
     setSourceCollapsed(collapsed);
     writeSourceCollapsed(collapsed);
@@ -72,38 +77,42 @@ function AppContent() {
     if (!exampleSource) return;
 
     setSelectedProof(proofName);
-    try {
-      await startSession(exampleSource, proofName);
-    } catch (e) {
-      console.error("Failed to start session:", e);
-    }
+    await startSession(exampleSource, proofName);
   }, [exampleSource, startSession]);
 
   // No auto-switch: when a proof completes, stay on the completed proof.
   // User manually selects the next proof from the ProofPicker dropdown,
   // or drags proven theorems from the Theorem Library onto the canvas.
 
-  // Scan whenever example source changes, debounced to avoid scanning on every keystroke
+  const handleSelectExample = useCallback((exampleId: string) => {
+    // Examples share claim names, so a claim chosen in the last one must not count as chosen here.
+    setSelectedProof(null);
+    selectExample(exampleId);
+  }, [selectExample]);
+
   useEffect(() => {
-    if (!exampleSource) return;
+    let isCancelled = false;
 
-    const timeoutId = setTimeout(() => {
-      scan(exampleSource).then((result) => {
-        setFoundClaims(result.claims);
-        setFoundTheorems(result.theorems);
-        prevFoundClaimsRef.current = result.claims;
+    const timeoutId = setTimeout(async () => {
+      const result = await scan(exampleSource ?? '');
+      if (isCancelled) return;
+      setFoundClaims(result.claims);
+      setFoundTheorems(result.theorems);
 
-        const chosen = chooseClaim(result, selectedProof, useExampleStore.getState().exampleClaim);
-        if (chosen === null) {
-          setSelectedProof(null);
-        } else if (chosen !== selectedProof) {
-          handleSelectProof(chosen);
-        }
-      });
-    }, 500); // 500ms debounce
+      // Nothing is found while a form is half typed; keep the choice, or the
+      // proof in progress would be replaced once the source parses again.
+      const chosen = chooseClaim(result, selectedProofRef.current, useExampleStore.getState().exampleClaim);
+      if (chosen !== null && chosen !== selectedProofRef.current) {
+        void handleSelectProof(chosen);
+      }
+    }, SCAN_DELAY_MS);
 
-    return () => clearTimeout(timeoutId);
-  }, [exampleSource, scan, selectedProof, handleSelectProof]);
+    return () => {
+      isCancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [exampleSource, scan, handleSelectProof]);
+
   // Set up the global callback for tactic application
   const handleApplyTactic = useCallback(async (options: ApplyTacticOptions) => {
     const { goalId, tacticType, params, tacticNodeId } = options;
@@ -120,6 +129,7 @@ function AppContent() {
 
     try {
       const result = await applyTactic(goalId, tacticType, params);
+      if (!result) return;
 
       if (result.success) {
         // Success: clear any previous error on the goal node
@@ -173,73 +183,12 @@ function AppContent() {
   }, [handleApplyTactic]);
 
   const handleExportScript = useCallback(() => {
-    if (!selectedProof || !sessionId || !exampleSource) return;
-
-    // Get current proof tree state
     const currentTree = getProofTreeForWorker();
+    if (!currentTree || !activeClaimName) return;
 
-    if (!currentTree) {
-      console.warn('Cannot export script: No proof tree available');
-      return;
-    }
-
-    // Generate script from current tree
-    const scriptStr = generateProofScript(currentTree, selectedProof);
-
-    // Remove existing define-tactically block for this proof
-    let currentSource = exampleSource;
-    // A Pie name can contain regex operators, as in 0+n=n.
-    const namePattern = `${selectedProof.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\s()])`;
-    const defineRegex = new RegExp(`\\(\\s*define-tactically\\s+${namePattern}`);
-    let dMatch = currentSource.match(defineRegex);
-    while (dMatch) {
-      let parens = 0;
-      let started = false;
-      let inString = false;
-      let inComment = false;
-      let i = dMatch.index!;
-      for (; i < currentSource.length; i++) {
-        const char = currentSource[i];
-        if (inComment) { if (char === '\n') inComment = false; continue; }
-        if (inString) { if (char === '"' && currentSource[i - 1] !== '\\') inString = false; continue; }
-        if (char === ';') { inComment = true; continue; }
-        if (char === '"') { inString = true; continue; }
-        if (char === '(') { parens++; started = true; }
-        else if (char === ')') { parens--; }
-        if (started && parens === 0) break;
-      }
-      currentSource = currentSource.slice(0, dMatch.index!) + currentSource.slice(i + 1);
-      dMatch = currentSource.match(defineRegex);
-    }
-
-    // Insert new define-tactically block
-    let newSource: string;
-    const claimRegex = new RegExp(`\\(\\s*claim\\s+${namePattern}`);
-    const cMatch = currentSource.match(claimRegex);
-    if (!cMatch) {
-      newSource = currentSource + '\n\n' + scriptStr + '\n';
-    } else {
-      let parens = 0;
-      let started = false;
-      let inString = false;
-      let inComment = false;
-      let i = cMatch.index!;
-      for (; i < currentSource.length; i++) {
-        const char = currentSource[i];
-        if (inComment) { if (char === '\n') inComment = false; continue; }
-        if (inString) { if (char === '"' && currentSource[i - 1] !== '\\') inString = false; continue; }
-        if (char === ';') { inComment = true; continue; }
-        if (char === '"') { inString = true; continue; }
-        if (char === '(') { parens++; started = true; }
-        else if (char === ')') { parens--; }
-        if (started && parens === 0) break;
-      }
-      const insertPos = i + 1;
-      newSource = currentSource.slice(0, insertPos) + '\n\n' + scriptStr + '\n' + currentSource.slice(insertPos);
-    }
-
-    setExampleSource(newSource);
-  }, [exampleSource, selectedProof, sessionId, getProofTreeForWorker, setExampleSource]);
+    const script = generateProofScript(currentTree, activeClaimName);
+    setExampleSource(insertProofScript(exampleSource ?? '', activeClaimName, script));
+  }, [exampleSource, activeClaimName, getProofTreeForWorker, setExampleSource]);
 
   const openGoals = nodes.filter(
     (n) => n.type === 'goal' && (n.data as { status?: string }).status !== 'completed',
@@ -262,7 +211,7 @@ function AppContent() {
             id="example-select"
             className="pe-select"
             value={selectedExample}
-            onChange={(e) => selectExample(e.target.value)}
+            onChange={(e) => handleSelectExample(e.target.value)}
           >
             <option value="">-- Select --</option>
             {EXAMPLES.map((ex) => (
@@ -274,13 +223,14 @@ function AppContent() {
         {sessionId && (
           <div className="pe-session-chip">
             <span className="chip-dot" />
-            <span className="chip-muted">{isComplete ? 'proved' : 'proving'}</span>
+            <span className="chip-muted">{isComplete && openGoals === 0 ? 'proved' : 'proving'}</span>
             <span className="chip-claim">{activeClaimName || '—'}</span>
           </div>
         )}
 
         <div className="pe-tb-right">
-          {selectedProof && isComplete && (
+          {isComplete && (
+           
             <button className="pe-btn primary" onClick={handleExportScript}>
               Export proof
             </button>
@@ -313,6 +263,10 @@ function AppContent() {
             theorems={foundTheorems}
             selectedClaim={selectedProof}
             onSelectClaim={handleSelectProof}
+            isStarting={isLoading}
+            startError={error}
+            onDismissError={clearError}
+            hasActiveSession={isSelectedProofOpen}
             onCollapse={() => setSourcePanelCollapsed(true)}
           />
         </section>
@@ -372,7 +326,7 @@ function AppContent() {
                 </button>
               </div>
               <div className="pe-modal-body">
-                <AISettingsPanel inModal />
+                <AISettingsPanel />
               </div>
             </div>
           </div>

@@ -1,4 +1,3 @@
-import type { EdgeTypes } from '@xyflow/react';
 import type { ProofEdgeData } from '../../store/types';
 
 /**
@@ -14,7 +13,6 @@ const EDGE_COLORS: Record<ProofEdgeData['kind'], string> = {
   'context-to-tactic': '#a855f7', // Purple
   'lemma-to-tactic': '#22c55e',   // Green
   'goal-to-lemma': '#10b981',     // Emerald Green
-  'context-to-lemma': '#14b8a6',  // Teal
   'lemma-to-goal': '#22c55e',     // Green
 };
 
@@ -28,14 +26,3 @@ export function getEdgeStyle(kind?: ProofEdgeData['kind']): React.CSSProperties 
     strokeWidth: 2,
   };
 }
-
-/**
- * Edge types for React Flow
- * Currently using default smoothstep edges with custom styling
- * Can be extended with custom edge components if needed
- */
-export const edgeTypes: EdgeTypes = {
-  // Using default smoothstep edge type
-  // Custom edge components can be added here if needed:
-  // 'proof-edge': ProofEdge,
-};

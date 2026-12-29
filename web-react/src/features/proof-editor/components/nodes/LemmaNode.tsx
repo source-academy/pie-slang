@@ -5,30 +5,12 @@ import { Lock, BookOpen, ShieldCheck } from 'lucide-react';
 import type { LemmaNode as LemmaNodeType } from '../../store/types';
 
 /**
- * Helper to extract parameter names and types from a Pi type string.
- * Handles both `(Π ((x Nat)) ...)` and `(Pi ((x Nat)) ...)`.
- * Returns [{ name, type }] for each Pi binder.
- */
-export function extractParameters(typeString: string): string[] {
-  if (!typeString) return [];
-  const params: string[] = [];
-  const regex = /\((?:Pi|Π)\s+\(\s*\(?\s*([^)\s]+)\s+[^)]+\)?\)/g;
-  let match;
-  while ((match = regex.exec(typeString)) !== null) {
-    params.push(match[1]);
-  }
-  return params;
-}
-
-
-/**
  * LemmaNode Component
  *
  * Displays a lemma or theorem that can be used in proofs.
  * - Green styling for proven theorems, purple for definitions
  * - Hover tooltip shows full type signature
- * - Parameter handles show bound/unbound state via edge inspection
- * - Output handle connects to goals for direct application
+ * - Connecting it to a goal, in either direction, proves the goal with it
  */
 export const LemmaNode = memo(function LemmaNode({
   data,
@@ -41,10 +23,10 @@ export const LemmaNode = memo(function LemmaNode({
     proven: 'thm',
   };
 
-  const sourceColors: Record<string, { border: string; bg: string; badge: string }> = {
-    definition: { border: 'border-purple-400', bg: 'bg-purple-50', badge: 'bg-purple-500' },
-    claim: { border: 'border-gray-400', bg: 'bg-gray-50', badge: 'bg-gray-500' },
-    proven: { border: 'border-lemma', bg: 'bg-green-50', badge: 'bg-lemma' },
+  const sourceColors: Record<string, { border: string; handle: string; bg: string; badge: string }> = {
+    definition: { border: 'border-purple-400', handle: '!border-purple-400', bg: 'bg-purple-50', badge: 'bg-purple-500' },
+    claim: { border: 'border-gray-400', handle: '!border-gray-400', bg: 'bg-gray-50', badge: 'bg-gray-500' },
+    proven: { border: 'border-lemma', handle: '!border-lemma', bg: 'bg-green-50', badge: 'bg-lemma' },
   };
 
   const colors = sourceColors[data.source] || sourceColors.proven;
@@ -75,7 +57,7 @@ export const LemmaNode = memo(function LemmaNode({
         type="target"
         position={Position.Top}
         id="lemma-input"
-        className={cn("!h-3 !w-3 !border-2 !bg-white", colors.border.replace('border-', '!border-'))}
+        className={cn("!h-3 !w-3 !border-2 !bg-white", colors.handle)}
       />
 
       {/* Header with source badge and scope isolation indicator */}
@@ -107,7 +89,6 @@ export const LemmaNode = memo(function LemmaNode({
         </div>
       )}
 
-      {/* Type display: always show full Pi type; for parameterized types also show binding status */}
       <div className="rounded bg-white/50 p-1.5 font-mono text-[10px] text-gray-700 break-all leading-tight">
         {data.type}
       </div>
@@ -117,7 +98,7 @@ export const LemmaNode = memo(function LemmaNode({
         type="source"
         position={Position.Bottom}
         id="lemma-output"
-        className={cn("!h-3 !w-3 !border-2 !bg-white", colors.border.replace('border-', '!border-'))}
+        className={cn("!h-3 !w-3 !border-2 !bg-white", colors.handle)}
       />
     </div>
   );

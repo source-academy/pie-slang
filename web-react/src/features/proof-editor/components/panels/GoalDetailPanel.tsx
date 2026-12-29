@@ -1,8 +1,8 @@
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { useProofStore, useUIStore } from "../../store";
 import { useGeneralLlmAccess } from "../../store/hint-store";
 import { useGoalDescriptionStore } from "../../store/goal-description-store";
-import { describeGoalBrowser } from "../../lib/describeGoalBrowser";
+import { fetchGoalDescription } from "../../lib/fetchGoalDescription";
 import type { GoalNode } from "../../store/types";
 import { cn } from "@/shared/lib/utils";
 import { RefreshCw, Sparkles, AlertCircle } from "lucide-react";
@@ -37,9 +37,6 @@ export function GoalDetailPanel() {
 
   // AI / description state
   const generalLlm = useGeneralLlmAccess();
-  const setLoading = useGoalDescriptionStore((s) => s.setLoading);
-  const setDescription = useGoalDescriptionStore((s) => s.setDescription);
-  const setError = useGoalDescriptionStore((s) => s.setError);
   const descEntry = useGoalDescriptionStore((s) =>
     selectedNodeId ? s.descriptions.get(selectedNodeId) : undefined,
   );
@@ -49,50 +46,19 @@ export function GoalDetailPanel() {
     (n): n is GoalNode => n.id === selectedNodeId && n.type === "goal",
   );
 
-  // ---------------------------------------------------------------------------
-  // Description fetching — translates the specific subgoal type + context
-  // into plain English via DeepSeek.
-  // ---------------------------------------------------------------------------
-  // A request is never dropped when the selection moves on: the store is keyed
-  // by node, so a late answer still belongs to its own goal, and dropping it
-  // would leave that goal's entry loading forever.
-  const fetchDescription = useCallback(
-    async (nodeId: string) => {
-      if (!generalLlm || !selectedNode) return;
-
-      setLoading(nodeId);
-      try {
-        const contextEntries = selectedNode.data.context.map((c) => ({
-          name: c.name,
-          type: c.type,
-        }));
-        const text = await describeGoalBrowser(
-          selectedNode.data.goalType,
-          contextEntries,
-          generalLlm,
-        );
-        setDescription(nodeId, text);
-      } catch (e) {
-        setError(nodeId, e instanceof Error ? e.message : String(e));
-      }
-    },
-    [generalLlm, selectedNode, setLoading, setDescription, setError],
-  );
-
   // Lazily trigger on first open of this goal's panel
   useEffect(() => {
     if (!selectedNodeId || !selectedNode) return;
     if (!generalLlm) return;
     // Only auto-fetch if we have no cached entry for this node yet
     if (!descEntry) {
-      fetchDescription(selectedNodeId);
+      void fetchGoalDescription(selectedNodeId, selectedNode.data, generalLlm);
     }
   }, [
     selectedNodeId,
     selectedNode,
     generalLlm,
     descEntry,
-    fetchDescription,
   ]);
 
   // ---------------------------------------------------------------------------
@@ -180,7 +146,7 @@ export function GoalDetailPanel() {
           </div>
           {generalLlm && (
             <button
-              onClick={() => selectedNodeId && fetchDescription(selectedNodeId)}
+              onClick={() => void fetchGoalDescription(selectedNode.id, data, generalLlm)}
               disabled={descEntry?.isLoading}
               title="Refresh description"
               className={cn(
@@ -334,12 +300,6 @@ export function GoalDetailPanel() {
           </button>
         </div>
       )}
-
-      {/* Node ID (for debugging) */}
-      <div className="border-t p-4">
-        <div className="mb-1 text-xs font-medium text-gray-500">Node ID</div>
-        <code className="text-xs text-gray-400">{selectedNode.id}</code>
-      </div>
     </div>
   );
 }

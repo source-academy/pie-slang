@@ -38,39 +38,10 @@ export function useHintSystem() {
     const loraServerUrl = hintStore.loraServerUrl;
     const loraApiKey = hintStore.loraApiKey;
 
-    console.log('[useHintSystem] requestHint called for goalId:', goalId, 'sessionId:', sessionId);
+    if (!sessionId) return;
+    const isCurrentSession = () => getProofState().sessionId === sessionId;
 
-    // Mark as loading first
     hintStore.requestHint(goalId);
-
-    if (!sessionId) {
-      console.warn('[useHintSystem] No active session - showing guidance hint');
-      // Provide a helpful hint without needing a session
-      const guidanceHint = {
-        level: 'category' as HintLevel,
-        category: 'introduction' as const,
-        explanation: 'Please start a proof session first by clicking "Start Proof" in the Source Code panel above. Once a session is active, hints will analyze your goal and suggest appropriate tactics.',
-        confidence: 1.0,
-      };
-      hintStore.updateHint(goalId, guidanceHint);
-
-      // Create ghost node with the guidance
-      const goalNode = nodes.find((n) => n.id === goalId);
-      if (goalNode) {
-        const ghostNode: GhostNode = {
-          id: `ghost-${nanoid(8)}`,
-          goalId,
-          position: {
-            x: goalNode.position.x,
-            y: goalNode.position.y + 150,
-          },
-          hint: guidanceHint,
-          isLoading: false,
-        };
-        hintStore.setGhostNode(goalId, ghostNode);
-      }
-      return;
-    }
 
     // Get existing hint state for this goal
     const existingState = hintStore.goalHints.get(goalId);
@@ -88,6 +59,8 @@ export function useHintSystem() {
         loraServerUrl: loraServerUrl || undefined,
         loraApiKey: loraApiKey || undefined,
       });
+      // Goal IDs repeat across proofs, so a late answer would land on another proof's goal.
+      if (!isCurrentSession()) return;
 
       // Update hint state
       hintStore.updateHint(goalId, hint);
@@ -108,6 +81,7 @@ export function useHintSystem() {
         hintStore.setGhostNode(goalId, ghostNode);
       }
     } catch (error) {
+      if (!isCurrentSession()) return;
       console.error('[useHintSystem] Error requesting hint:', error);
       hintStore.setError(goalId, String(error));
     }
@@ -127,6 +101,7 @@ export function useHintSystem() {
     const loraApiKey = hintStore.loraApiKey;
 
     if (!sessionId) return;
+    const isCurrentSession = () => getProofState().sessionId === sessionId;
 
     const existingState = hintStore.goalHints.get(goalId);
     if (!existingState || existingState.currentLevel === 'full') return;
@@ -151,6 +126,8 @@ export function useHintSystem() {
         loraServerUrl: loraServerUrl || undefined,
         loraApiKey: loraApiKey || undefined,
       });
+      // Goal IDs repeat across proofs, so a late answer would land on another proof's goal.
+      if (!isCurrentSession()) return;
 
       // Update hint state
       hintStore.updateHint(goalId, hint);
@@ -165,6 +142,7 @@ export function useHintSystem() {
         });
       }
     } catch (error) {
+      if (!isCurrentSession()) return;
       console.error('[useHintSystem] Error getting more detail:', error);
       hintStore.setError(goalId, String(error));
     }
@@ -254,5 +232,3 @@ export function useHintSystem() {
     goalHints,
   };
 }
-
-export default useHintSystem;

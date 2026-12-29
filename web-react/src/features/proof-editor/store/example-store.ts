@@ -14,9 +14,7 @@ export interface ExampleState {
 
 export interface ExampleActions {
   selectExample: (exampleId: string) => void;
-  clearExample: () => void;
   setExampleSource: (source: string) => void;
-  setExampleClaim: (claim: string) => void;
 }
 
 export type ExampleStore = ExampleState & ExampleActions;
@@ -76,24 +74,8 @@ export const useExampleStore = create<ExampleStore>()(
       }
     },
 
-    /**
-     * Clear the selected example.
-     */
-    clearExample: () => {
-      set(initialState);
-    },
-
     setExampleSource: (source: string) => {
       set({ exampleSource: source });
     },
-
-    setExampleClaim: (claim: string) => {
-      set({ exampleClaim: claim });
-    },
   }))
 );
-
-// Convenience selectors
-export const useSelectedExample = () => useExampleStore((s) => s.selectedExample);
-export const useExampleSource = () => useExampleStore((s) => s.exampleSource);
-export const useExampleClaim = () => useExampleStore((s) => s.exampleClaim);

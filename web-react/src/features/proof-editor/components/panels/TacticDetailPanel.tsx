@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useProofStore, useUIStore } from '../../store';
-import type { TacticNode } from '../../store/types';
+import type { TacticNode, TacticParameters } from '../../store/types';
 import { cn } from '@/shared/lib/utils';
+import { TACTIC_REQUIREMENTS } from '@pie/protocol';
 import { TACTICS } from '../../data/tactics';
+import { applyTactic as triggerApplyTactic } from '../../utils/tactic-callback';
 
 /**
  * TacticDetailPanel Component
@@ -14,7 +16,6 @@ export function TacticDetailPanel() {
   const selectedNodeId = useUIStore((s) => s.selectedNodeId);
   const nodes = useProofStore((s) => s.nodes);
   const edges = useProofStore((s) => s.edges);
-  const updateNode = useProofStore((s) => s.updateNode);
   const selectNode = useUIStore((s) => s.selectNode);
 
   // Find the selected tactic node
@@ -81,7 +82,6 @@ export function TacticDetailPanel() {
       {/* Configuration Form */}
       <TacticConfigForm
         node={selectedNode}
-        updateNode={updateNode}
         connectedContextVarId={connectedContextEdge?.data?.contextVarId}
       />
 
@@ -94,14 +94,21 @@ export function TacticDetailPanel() {
           </div>
         </div>
       )}
-
-      {/* Node ID (for debugging) */}
-      <div className="border-t p-4">
-        <div className="mb-1 text-xs font-medium text-gray-500">Node ID</div>
-        <code className="text-xs text-gray-400">{selectedNode.id}</code>
-      </div>
     </div>
   );
+}
+
+/**
+ * Stores new parameters on the tactic node and, once it is connected to a goal,
+ * applies it. A rejected tactic can then be corrected here.
+ */
+function setTacticParameters(node: TacticNode, changes: TacticParameters, displayName: string) {
+  const { tacticType, connectedGoalId } = node.data;
+  const parameters = { ...node.data.parameters, ...changes };
+  useProofStore.getState().updateNode(node.id, { parameters, displayName, status: 'ready' });
+  if (connectedGoalId) {
+    void triggerApplyTactic(connectedGoalId, tacticType, parameters, node.id);
+  }
 }
 
 /**
@@ -109,91 +116,48 @@ export function TacticDetailPanel() {
  */
 function TacticConfigForm({
   node,
-  updateNode,
   connectedContextVarId,
 }: {
   node: TacticNode;
-  updateNode: <T extends { data: unknown }>(id: string, data: Partial<T['data']>) => void;
   connectedContextVarId?: string;
 }) {
-  const { data } = node;
+  const { tacticType } = node.data;
+  const requirement = TACTIC_REQUIREMENTS[tacticType];
 
-  switch (data.tacticType) {
-    case 'intro':
-      return (
-        <IntroConfig
-          node={node}
-          updateNode={updateNode}
-        />
-      );
-
-    case 'exact':
-      return (
-        <ExactConfig
-          node={node}
-          updateNode={updateNode}
-        />
-      );
-
-    case 'elimNat':
-    case 'elimList':
-    case 'elimVec':
-    case 'elimEither':
-    case 'elimEqual':
-    case 'elimAbsurd':
-      return (
-        <ElimConfig
-          node={node}
-          connectedContextVarId={connectedContextVarId}
-        />
-      );
-
-    case 'apply':
-      return (
-        <ApplyConfig
-          node={node}
-          updateNode={updateNode}
-        />
-      );
-
-    case 'split':
-    case 'left':
-    case 'right':
-      return (
-        <div className="p-4">
-          <p className="text-sm text-gray-500 italic">No configuration needed</p>
-        </div>
-      );
-
-    default:
-      return null;
+  if (tacticType === 'intro') return <IntroConfig node={node} />;
+  if (requirement.variableName) {
+    return <ElimConfig node={node} connectedContextVarId={connectedContextVarId} />;
   }
+  if (requirement.expression) {
+    return (
+      <>
+        {tacticType === 'apply' && <LemmaSelect node={node} />}
+        <ExpressionConfig node={node} />
+      </>
+    );
+  }
+  return (
+    <div className="p-4">
+      <p className="text-sm text-gray-500 italic">No configuration needed</p>
+    </div>
+  );
 }
 
 /**
  * Intro tactic configuration - variable name input
  */
-function IntroConfig({
-  node,
-  updateNode,
-}: {
-  node: TacticNode;
-  updateNode: <T extends { data: unknown }>(id: string, data: Partial<T['data']>) => void;
-}) {
+function IntroConfig({ node }: { node: TacticNode }) {
   const [variableName, setVariableName] = useState(node.data.parameters.variableName || '');
+  // The worker has already used the parameters of an applied tactic.
+  const isApplied = node.data.status === 'applied';
 
   useEffect(() => {
     setVariableName(node.data.parameters.variableName || '');
   }, [node.id, node.data.parameters.variableName]);
 
   const handleSave = () => {
-    if (variableName.trim()) {
-      updateNode(node.id, {
-        parameters: { ...node.data.parameters, variableName: variableName.trim() },
-        displayName: `intro ${variableName.trim()}`,
-        status: 'ready',
-      });
-    }
+    const name = variableName.trim();
+    if (name) setTacticParameters(node, { variableName: name }, `intro ${name}`);
   };
 
   return (
@@ -206,31 +170,29 @@ function IntroConfig({
           onChange={(e) => setVariableName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSave()}
           placeholder="e.g., n, x, xs"
+          readOnly={isApplied}
           className="flex-1 rounded border px-2 py-1 font-mono text-sm focus:border-blue-400 focus:outline-none"
         />
-        <button
-          onClick={handleSave}
-          disabled={!variableName.trim()}
-          className="rounded bg-blue-500 px-3 py-1 text-sm text-white hover:bg-blue-600 disabled:bg-gray-300"
-        >
-          Set
-        </button>
+        {!isApplied && (
+          <button
+            onClick={handleSave}
+            disabled={!variableName.trim()}
+            className="rounded bg-blue-500 px-3 py-1 text-sm text-white hover:bg-blue-600 disabled:bg-gray-300"
+          >
+            {node.data.connectedGoalId ? 'Apply' : 'Set'}
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
 /**
- * Exact tactic configuration - expression input
+ * Expression input, for every tactic that takes one
  */
-function ExactConfig({
-  node,
-  updateNode,
-}: {
-  node: TacticNode;
-  updateNode: <T extends { data: unknown }>(id: string, data: Partial<T['data']>) => void;
-}) {
+function ExpressionConfig({ node }: { node: TacticNode }) {
   const [expression, setExpression] = useState(node.data.parameters.expression || '');
+  const isApplied = node.data.status === 'applied';
 
   useEffect(() => {
     setExpression(node.data.parameters.expression || '');
@@ -238,11 +200,7 @@ function ExactConfig({
 
   const handleSave = () => {
     if (expression.trim()) {
-      updateNode(node.id, {
-        parameters: { ...node.data.parameters, expression: expression.trim() },
-        displayName: `exact`,
-        status: 'ready',
-      });
+      setTacticParameters(node, { expression: expression.trim() }, node.data.tacticType);
     }
   };
 
@@ -253,16 +211,19 @@ function ExactConfig({
         value={expression}
         onChange={(e) => setExpression(e.target.value)}
         placeholder="Enter a Pie expression..."
+        readOnly={isApplied}
         className="w-full rounded border px-2 py-1 font-mono text-sm focus:border-blue-400 focus:outline-none"
         rows={3}
       />
-      <button
-        onClick={handleSave}
-        disabled={!expression.trim()}
-        className="mt-2 rounded bg-blue-500 px-3 py-1 text-sm text-white hover:bg-blue-600 disabled:bg-gray-300"
-      >
-        Set Expression
-      </button>
+      {!isApplied && (
+        <button
+          onClick={handleSave}
+          disabled={!expression.trim()}
+          className="mt-2 rounded bg-blue-500 px-3 py-1 text-sm text-white hover:bg-blue-600 disabled:bg-gray-300"
+        >
+          {node.data.connectedGoalId ? 'Apply' : 'Set Expression'}
+        </button>
+      )}
     </div>
   );
 }
@@ -299,50 +260,31 @@ function ElimConfig({
 }
 
 /**
- * Apply tactic configuration - lemma selection
+ * Shortcut for the expression of an apply tactic: a lemma on the canvas
  */
-function ApplyConfig({
-  node,
-  updateNode,
-}: {
-  node: TacticNode;
-  updateNode: <T extends { data: unknown }>(id: string, data: Partial<T['data']>) => void;
-}) {
+function LemmaSelect({ node }: { node: TacticNode }) {
   const nodes = useProofStore((s) => s.nodes);
-
-  // Find available lemmas
   const lemmas = nodes.filter((n) => n.type === 'lemma');
+  const { expression } = node.data.parameters;
 
-  const handleSelect = (lemmaId: string) => {
-    const lemma = lemmas.find((l) => l.id === lemmaId);
-    if (lemma) {
-      updateNode(node.id, {
-        parameters: { ...node.data.parameters, lemmaId },
-        displayName: `apply ${lemma.data.name}`,
-        status: 'ready',
-      });
-    }
-  };
+  if (lemmas.length === 0) return null;
 
   return (
-    <div className="p-4">
+    <div className="px-4 pt-4">
       <div className="mb-2 text-xs font-medium text-gray-500">Apply Lemma</div>
-      {lemmas.length > 0 ? (
-        <select
-          value={node.data.parameters.lemmaId || ''}
-          onChange={(e) => handleSelect(e.target.value)}
-          className="w-full rounded border px-2 py-1 text-sm focus:border-blue-400 focus:outline-none"
-        >
-          <option value="">Select a lemma...</option>
-          {lemmas.map((lemma) => (
-            <option key={lemma.id} value={lemma.id}>
-              {lemma.data.name}: {lemma.data.type}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <p className="text-sm text-gray-500 italic">No lemmas available</p>
-      )}
+      <select
+        value={lemmas.some((lemma) => lemma.data.name === expression) ? expression : ''}
+        onChange={(e) => setTacticParameters(node, { expression: e.target.value }, 'apply')}
+        disabled={node.data.status === 'applied'}
+        className="w-full rounded border px-2 py-1 text-sm focus:border-blue-400 focus:outline-none"
+      >
+        <option value="" disabled>Select a lemma...</option>
+        {lemmas.map((lemma) => (
+          <option key={lemma.id} value={lemma.data.name}>
+            {lemma.data.name}: {lemma.data.type}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

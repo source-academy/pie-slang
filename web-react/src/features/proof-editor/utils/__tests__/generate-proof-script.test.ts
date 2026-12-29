@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { generateProofScript, generateFlatTacticList } from "../generate-proof-script";
+import { generateProofScript } from "../generate-proof-script";
 import type { ProofTree, AppliedTactic } from "@pie/protocol";
 
 function at(type: string, display: string): AppliedTactic {
@@ -94,44 +94,5 @@ describe("generateProofScript", () => {
 
     const script = generateProofScript(tree, "wip-thm");
     expect(script).toContain("; TODO: complete this branch");
-  });
-});
-
-describe("generateFlatTacticList", () => {
-  it("collects tactics in depth-first order", () => {
-    const tree: ProofTree = {
-      root: {
-        goal: goal("g0"),
-        children: [
-          {
-            goal: goal("g1"),
-            children: [
-              {
-                goal: goal("g3", true),
-                children: [],
-                completedBy: at("exact", "exact zero"),
-              },
-            ],
-            appliedTactic: at("intro", "intro n"),
-          },
-          {
-            goal: goal("g2", true),
-            children: [],
-            completedBy: at("exact", "exact (add1 k)"),
-          },
-        ],
-        appliedTactic: at("elimNat", "elim-Nat n"),
-      },
-      isComplete: true,
-      currentGoalId: null,
-    };
-
-    const tactics = generateFlatTacticList(tree);
-    expect(tactics).toEqual([
-      "elim-Nat n",
-      "intro n",
-      "exact zero",
-      "exact (add1 k)",
-    ]);
   });
 });

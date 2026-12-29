@@ -28,13 +28,6 @@ export function setApplyTacticCallback(callback: ApplyTacticCallback | null): vo
 }
 
 /**
- * Get the current apply tactic callback.
- */
-export function getApplyTacticCallback(): ApplyTacticCallback | null {
-  return applyTacticCallback;
-}
-
-/**
  * Apply a tactic to a goal.
  * Returns true if the callback was available and called, false otherwise.
  *

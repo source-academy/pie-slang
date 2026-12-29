@@ -56,7 +56,8 @@ const STATUS_STYLES: Record<
  *
  * Has two input handles:
  * - Top: goal input (all tactics)
- * - Left: context variable input (elimination/apply tactics only)
+ * - Left: context variable input (elimination tactics), or a variable or lemma
+ *   that becomes the expression (tactics that take one)
  *
  * Shows inline parameter inputs when in 'incomplete' status.
  */
@@ -98,8 +99,7 @@ export const TacticNode = memo(function TacticNode({
         className="!h-3 !w-3 !border-2 !border-tactic !bg-white"
       />
 
-      {/* Input handle from context variable (left) - only for elim/apply tactics */}
-      {needsContextInput && (
+      {(needsContextInput || TACTIC_REQUIREMENTS[data.tacticType].expression) && (
         <Handle
           type="target"
           position={Position.Left}
@@ -194,7 +194,7 @@ export const TacticNode = memo(function TacticNode({
                 Theorem needs {data.errorDetail.paramCount} parameter{data.errorDetail.paramCount > 1 ? "s" : ""}
               </div>
               <div className="text-[10px] text-red-500">
-                Wire context variables to <span className="font-mono font-semibold">{data.errorDetail.lemmaName}</span>'s input handles
+                use <span className="font-mono font-semibold">({data.errorDetail.lemmaName} arg1{data.errorDetail.paramCount > 1 ? " arg2" : ""}{data.errorDetail.paramCount > 2 ? " ..." : ""})</span>
               </div>
             </div>
           ) : data.errorDetail?.kind === "type-mismatch" ? (
@@ -254,7 +254,6 @@ function IntroParamInput({
 
       // If already connected to a goal, trigger application
       if (connectedGoalId) {
-        console.log("[TacticNode] Params set and connected, applying intro");
         await triggerApplyTactic(connectedGoalId, "intro", params, nodeId);
       }
     }

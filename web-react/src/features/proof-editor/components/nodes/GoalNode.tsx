@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { Handle, Position, useReactFlow, type NodeProps } from "@xyflow/react";
+import { memo, useCallback, useState } from "react";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { cn } from "@/shared/lib/utils";
 import { Lightbulb, Loader2, Sparkles, ChevronRight, ChevronDown, Languages, X, AlertTriangle } from "lucide-react";
 import type {
@@ -16,12 +16,9 @@ import {
   useProofStore,
 } from "../../store";
 import { useGoalDescriptionStore } from "../../store/goal-description-store";
-import { describeGoalBrowser } from "../../lib/describeGoalBrowser";
+import { fetchGoalDescription } from "../../lib/fetchGoalDescription";
 import { TACTICS } from "../../data/tactics";
 import { applyTactic as triggerApplyTactic } from "../../utils/tactic-callback";
-
-// Re-export for backward compatibility
-export { setApplyTacticCallback } from "../../utils/tactic-callback";
 
 // Callback type for hint requests
 type RequestHintCallback = (goalId: string) => void;
@@ -34,12 +31,6 @@ export function setRequestHintCallback(callback: RequestHintCallback | null) {
 }
 
 function triggerRequestHint(goalId: string) {
-  console.log(
-    "[GoalNode] triggerRequestHint called for goalId:",
-    goalId,
-    "callback registered:",
-    !!requestHintCallback,
-  );
   if (requestHintCallback) {
     requestHintCallback(goalId);
   } else {
@@ -72,26 +63,8 @@ export const GoalNode = memo(function GoalNode({
 
   // Goal description (translation) state
   const descEntry = useGoalDescriptionStore((s) => s.descriptions.get(id));
-  const setDescLoading = useGoalDescriptionStore((s) => s.setLoading);
-  const setDescText = useGoalDescriptionStore((s) => s.setDescription);
-  const setDescError = useGoalDescriptionStore((s) => s.setError);
   const [showTranslation, setShowTranslation] = useState(false);
-  const translateAbortRef = useRef<AbortController | null>(null);
-
-  // Cleanup in-flight translation request on unmount
-  useEffect(() => {
-    return () => {
-      translateAbortRef.current?.abort();
-    };
-  }, []);
-
-  const { getNode } = useReactFlow(); // Helper to access node properties like position
-
-  // Store access for direct manipulation (rendering updates locally without session)
-  const addTacticNode = useProofStore((s) => s.addTacticNode);
-  const connectNodes = useProofStore((s) => s.connectNodes);
   const updateNode = useProofStore((s) => s.updateNode);
-  const sessionId = useProofStore((s) => s.sessionId);
 
   const [isDragOver, setIsDragOver] = useState(false);
   const [pendingTactic, setPendingTactic] = useState<{
@@ -103,13 +76,12 @@ export const GoalNode = memo(function GoalNode({
   // Collapse state
   const isCollapsed = useProofStore((s) => s.collapsedBranches.has(id));
   const toggleCollapse = useProofStore((s) => s.toggleBranchCollapse);
-  const isCollapsible = data.isSubtreeComplete && data.status === 'completed';
+  const isCollapsible = data.isSubtreeComplete && (data.status === 'completed' || data.status === 'todo');
 
   // Handle hint button click
   const handleHintClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      console.log("[GoalNode] handleHintClick - goalId:", id);
       triggerRequestHint(id);
     },
     [id],
@@ -127,33 +99,10 @@ export const GoalNode = memo(function GoalNode({
         return;
       }
 
-      // Abort any in-flight request before starting a new one
-      translateAbortRef.current?.abort();
-      const abortController = new AbortController();
-      translateAbortRef.current = abortController;
-
-      // Fetch translation
-      setDescLoading(id);
       setShowTranslation(true);
-      try {
-        const contextEntries = data.context.map((c) => ({
-          name: c.name,
-          type: c.type,
-        }));
-        const text = await describeGoalBrowser(
-          data.goalType,
-          contextEntries,
-          generalLlm,
-        );
-        // Don't update state if this request was aborted (component unmounted or new request started)
-        if (abortController.signal.aborted) return;
-        setDescText(id, text);
-      } catch (err) {
-        if (abortController.signal.aborted) return;
-        setDescError(id, err instanceof Error ? err.message : String(err));
-      }
+      await fetchGoalDescription(id, data, generalLlm);
     },
-    [generalLlm, id, data.goalType, data.context, descEntry?.text, setDescLoading, setDescText, setDescError],
+    [generalLlm, id, data, descEntry?.text],
   );
 
   // Handle drag over
@@ -207,50 +156,10 @@ export const GoalNode = memo(function GoalNode({
         setPendingTactic({ type: tacticType, needsParam: "expression" });
         setParamInput("");
       } else {
-        // Special handling for 'todo' tactic if no session is active (demo mode)
-        if (tacticType === "todo" && !sessionId) {
-          console.log("[GoalNode] Applying todo tactic locally (no session)");
-
-          // Get current node position
-          const currentNode = getNode(id);
-          const currentPos = currentNode?.position ?? { x: 0, y: 0 };
-
-          // 1. Create the tactic node below the goal
-          const tacticNodeId = addTacticNode(
-            {
-              kind: "tactic",
-              tacticType: "todo",
-              displayName: "todo",
-              parameters: {},
-              status: "applied",
-              connectedGoalId: id,
-            },
-            // Position it below the goal
-            { x: currentPos.x, y: currentPos.y + 150 },
-          );
-
-          // 2. Connect goal to tactic
-          connectNodes(id, tacticNodeId, { kind: "goal-to-tactic" });
-
-          // 3. Update goal status
-          updateNode(id, { status: "todo" });
-
-          return;
-        }
-
-        // Standard behavior: trigger apply tactic callback
         await triggerApplyTactic(id, tacticType, {});
       }
     },
-    [
-      id,
-      data.status,
-      sessionId,
-      addTacticNode,
-      connectNodes,
-      updateNode,
-      getNode,
-    ],
+    [id, data.status],
   );
 
   // Handle parameter submission
@@ -509,7 +418,7 @@ export const GoalNode = memo(function GoalNode({
       {localEntries.length > 0 && (
         <div className="border-t border-gray-200 px-3 py-2 space-y-0.5">
           {localEntries.map((entry) => (
-            <ScopeBinding key={entry.id} entry={entry} isNew={!!entry.isNew} goalId={id} isSelected={selectedNodeId === `${id}-ctx-${entry.id}`} />
+            <ScopeBinding key={entry.id} entry={entry} isNew={!!entry.isNew} isSelected={selectedNodeId === `${id}-ctx-${entry.id}`} />
           ))}
         </div>
       )}
@@ -616,7 +525,6 @@ function ScopeBinding({
 }: {
   entry: ContextEntry;
   isNew: boolean;
-  goalId: string;
   isSelected: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -664,7 +572,7 @@ function ScopeBinding({
         {entry.type}
       </span>
 
-      {/* Handle for connecting this variable to lemma params — only visible on hover */}
+      {/* Handle for connecting this variable to a tactic — only visible on hover */}
       <Handle
         type="source"
         position={Position.Right}

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useProofStore } from "../proof-store";
+import { isValidConnection, useProofStore } from "../proof-store";
 import type { ProofTree, AppliedTactic } from "@pie/protocol";
 
 function at(type: string, display: string): AppliedTactic {
@@ -65,10 +65,9 @@ describe("proof-store", () => {
       const store = useProofStore.getState();
       store.syncFromWorker(simpleTree(), "session-1", "my-thm");
 
-      const { nodes, edges, sessionId, rootGoalId } = useProofStore.getState();
+      const { nodes, edges, sessionId } = useProofStore.getState();
 
       expect(sessionId).toBe("session-1");
-      expect(rootGoalId).toBe("g0");
 
       const goalNodes = nodes.filter((n) => n.type === "goal");
       const tacticNodes = nodes.filter((n) => n.type === "tactic");
@@ -78,10 +77,10 @@ describe("proof-store", () => {
       expect(edges.length).toBeGreaterThan(0);
     });
 
-    it("sets isProofComplete from the proof tree", () => {
+    it("sets isComplete from the proof tree", () => {
       const store = useProofStore.getState();
       store.syncFromWorker(simpleTree({ complete: true }), "s1", "thm");
-      expect(useProofStore.getState().isProofComplete).toBe(true);
+      expect(useProofStore.getState().isComplete).toBe(true);
     });
 
     it("stores claimName", () => {
@@ -91,64 +90,83 @@ describe("proof-store", () => {
     });
   });
 
-  describe("deleteTacticCascade", () => {
-    it("removes tactic and descendant nodes", () => {
+  describe("positions", () => {
+    const positionOf = (id: string) =>
+      useProofStore.getState().nodes.find((n) => n.id === id)?.position;
+
+    function drag(id: string) {
+      useProofStore.getState().onNodesChange([
+        { type: "position", id, position: { x: 999, y: 999 }, dragging: false },
+      ]);
+    }
+
+    it("keeps a dragged node in place while its proof goes on", () => {
       const store = useProofStore.getState();
-      store.syncFromWorker(branchingTree(), "s1", "thm");
-
-      const beforeCount = useProofStore.getState().nodes.length;
-      const tacticId = "tactic-for-g0";
-
-      store.deleteTacticCascade(tacticId);
-
-      const after = useProofStore.getState();
-      // Should have fewer nodes
-      expect(after.nodes.length).toBeLessThan(beforeCount);
-      // Tactic should be gone
-      expect(after.nodes.find((n) => n.id === tacticId)).toBeUndefined();
-      // Child goals should be gone
-      expect(after.nodes.find((n) => n.id === "g1")).toBeUndefined();
-      expect(after.nodes.find((n) => n.id === "g2")).toBeUndefined();
+      store.syncFromWorker(simpleTree(), "s1", "a");
+      drag("g0");
+      store.syncFromWorker(branchingTree(), "s1");
+      expect(positionOf("g0")).toEqual({ x: 999, y: 999 });
     });
 
-    it("resets parent goal to pending", () => {
+    it("moves dragged nodes back to the layout, and keeps the other nodes", () => {
       const store = useProofStore.getState();
-      store.syncFromWorker(branchingTree(), "s1", "thm");
+      store.syncFromWorker(simpleTree(), "s1", "a");
+      const laidOut = positionOf("g0");
+      const loose = store.addTacticNode(
+        { kind: "tactic", tacticType: "exact", displayName: "exact", parameters: {}, status: "incomplete" },
+        { x: 5, y: 5 },
+      );
+      drag("g0");
 
-      store.deleteTacticCascade("tactic-for-g0");
+      store.clearManualPositions();
+      expect(positionOf("g0")).toEqual(laidOut);
+      expect(positionOf(loose)).toEqual({ x: 5, y: 5 });
+      expect(useProofStore.getState().manualPositions.size).toBe(0);
+    });
 
-      const parentGoal = useProofStore.getState().nodes.find((n) => n.id === "g0");
-      expect(parentGoal).toBeDefined();
-      expect(parentGoal!.data.status).toBe("pending");
+    it.each(["a", "b"])("does not carry a dragged position into a new proof, of claim %s", (claim) => {
+      const store = useProofStore.getState();
+      store.syncFromWorker(simpleTree(), "s1", "a");
+      const laidOut = positionOf("g0");
+      drag("g0");
+      store.syncFromWorker(simpleTree(), "s2", claim);
+      expect(positionOf("g0")).toEqual(laidOut);
     });
   });
 
-  describe("undo/redo", () => {
-    it("supports undo after deleteTacticCascade", () => {
+  describe("branch collapse", () => {
+    it("collapses a finished branch, but not again after the user expands it", () => {
       const store = useProofStore.getState();
       store.syncFromWorker(branchingTree(), "s1", "thm");
-      store.saveSnapshot(); // initial state
+      expect([...useProofStore.getState().collapsedBranches]).toEqual(["g1"]);
 
-      const beforeNodes = useProofStore.getState().nodes.length;
-      store.deleteTacticCascade("tactic-for-g0");
-
-      // Undo should restore
-      store.undo();
-      expect(useProofStore.getState().nodes.length).toBe(beforeNodes);
+      store.toggleBranchCollapse("g1");
+      store.syncFromWorker(branchingTree(), "s1");
+      expect(useProofStore.getState().collapsedBranches.size).toBe(0);
     });
+  });
 
-    it("supports redo after undo", () => {
-      const store = useProofStore.getState();
-      store.syncFromWorker(branchingTree(), "s1", "thm");
-      store.saveSnapshot();
+  it("no longer counts as proved once an applied tactic is deleted", () => {
+    const store = useProofStore.getState();
+    store.syncFromWorker(simpleTree({ complete: true }), "s1", "thm");
+    store.onNodesChange([{ type: "remove", id: "tactic-completing-g0" }]);
+    expect(useProofStore.getState()).toMatchObject({ isComplete: false, proofTreeData: null });
+  });
 
-      store.deleteTacticCascade("tactic-for-g0");
-      const afterDeleteCount = useProofStore.getState().nodes.length;
-
-      store.undo();
-      store.redo();
-      // Redo restores the post-deletion state
-      expect(useProofStore.getState().nodes.length).toBe(afterDeleteCount);
-    });
+  it("lets a lemma connect only to a goal or to a tactic that takes an expression", () => {
+    const store = useProofStore.getState();
+    const lemma = store.addLemmaNode({ kind: "lemma", name: "l", type: "Nat", source: "proven" }, { x: 0, y: 0 });
+    const tactic = (tacticType: "apply" | "elimNat") =>
+      store.addTacticNode(
+        { kind: "tactic", tacticType, displayName: tacticType, parameters: {}, status: "incomplete" },
+        { x: 0, y: 0 },
+      );
+    const canConnect = (target: string) =>
+      isValidConnection(
+        { source: lemma, target, sourceHandle: "lemma-output", targetHandle: "context-input" },
+        useProofStore.getState().nodes,
+      );
+    expect(canConnect(tactic("apply"))).toBe(true);
+    expect(canConnect(tactic("elimNat"))).toBe(false);
   });
 });

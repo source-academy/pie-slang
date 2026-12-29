@@ -35,7 +35,6 @@ export interface ContextEntry extends ProtoContextEntry {
 
 export interface TacticParameters extends TacticParams {
   targetContextId?: string; // For elim tactics (UI: which context block was connected)
-  lemmaId?: string; // For apply (UI: which lemma node was connected)
   [key: string]: unknown; // Index signature for React Flow compatibility
 }
 
@@ -112,35 +111,13 @@ export interface ProofEdgeData {
   | "lemma-to-tactic"
   | "context-to-tactic"
   | "goal-to-lemma"
-  | "lemma-to-goal"
-  | "context-to-lemma";
+  | "lemma-to-goal";
   outputIndex?: number; // Which output port of tactic
   contextVarId?: string; // Which context variable (for context-to-tactic edges)
-  paramName?: string; // Which lemma parameter (for context-to-lemma edges)
   [key: string]: unknown; // Index signature for React Flow compatibility
 }
 
 export type ProofEdge = Edge<ProofEdgeData>;
-
-// ============================================
-// Handle (Port) Types
-// ============================================
-
-export type HandleType =
-  | "goal-input"
-  | "goal-output"
-  | "theorem-input"
-  | "theorem-output";
-
-// ============================================
-// History Types
-// ============================================
-
-export interface ProofSnapshot {
-  nodes: ProofNode[];
-  edges: ProofEdge[];
-  timestamp: number;
-}
 
 // ============================================
 // Proof Store Types
@@ -151,29 +128,20 @@ export interface ProofState {
   nodes: ProofNode[];
   edges: ProofEdge[];
 
-  // Proof metadata
-  rootGoalId: string | null;
-  isProofComplete: boolean;
   isComplete: boolean;
 
   // Session tracking (for worker sync)
   sessionId: string | null;
-  lastSyncedState: { nodes: ProofNode[]; edges: ProofEdge[] } | null;
 
   // Proof tree data for script generation
   proofTreeData: ProofTree | null;
   claimName: string | null;
-
-  // History for undo/redo
-  history: ProofSnapshot[];
-  historyIndex: number;
 
   // Position preservation
   manualPositions: Map<string, { x: number; y: number }>;
 
   // Branch collapse state
   collapsedBranches: Set<string>;  // Set of goal IDs whose subtrees are collapsed
-  autoCollapseEnabled: boolean;    // Whether to auto-collapse completed subtrees
 }
 
 export interface ProofActions {
@@ -194,7 +162,6 @@ export interface ProofActions {
     id: string,
     data: Partial<T["data"]>,
   ) => void;
-  removeNode: (id: string) => void;
 
   // Edge operations
   connectNodes: (
@@ -202,10 +169,6 @@ export interface ProofActions {
     targetId: string,
     data: ProofEdgeData,
   ) => void;
-  removeEdge: (id: string) => void;
-
-  // Cascade delete
-  deleteTacticCascade: (tacticId: string) => void;
 
   // Sync from worker
   syncFromWorker: (
@@ -215,16 +178,8 @@ export interface ProofActions {
     theorems?: GlobalEntry[],
   ) => void;
 
-  // Set claim name (used when starting a session)
-  setClaimName: (name: string) => void;
-
   // Retrieve current worker proof tree data for script export
-  getProofTreeForWorker: () => import("@/workers/proof-worker").ProofTreeData | null;
-
-  // History
-  saveSnapshot: () => void;
-  undo: () => void;
-  redo: () => void;
+  getProofTreeForWorker: () => ProofTree | null;
 
   // Proof state
   reset: () => void;
@@ -241,37 +196,6 @@ export interface ProofActions {
   // Branch collapse management
   toggleBranchCollapse: (goalId: string) => void;
   expandAllBranches: () => void;
-  setAutoCollapseEnabled: (enabled: boolean) => void;
 }
 
 export type ProofStore = ProofState & ProofActions;
-
-// ============================================
-// UI Store Types
-// ============================================
-
-export interface DeleteConfirmation {
-  nodeId: string;
-  pendingChanges?: NodeChange<ProofNode>[];
-}
-
-export interface UIState {
-  selectedNodeId: string | null;
-  draggingTactic: TacticType | null;
-  hoveredNodeId: string | null;
-  validDropTargets: string[];
-  deleteConfirmation: DeleteConfirmation | null;
-}
-
-export interface UIActions {
-  selectNode: (id: string | null) => void;
-  setDraggingTactic: (type: TacticType | null) => void;
-  setHoveredNode: (id: string | null) => void;
-  setValidDropTargets: (goalIds: string[]) => void;
-  clearDragState: () => void;
-  requestDelete: (nodeId: string, pendingChanges: NodeChange<ProofNode>[]) => void;
-  confirmDelete: () => void;
-  cancelDelete: () => void;
-}
-
-export type UIStore = UIState & UIActions;

@@ -25,8 +25,6 @@ export interface GoalDescriptionActions {
   setError: (nodeId: string, error: string) => void;
   /** Remove all cached entries (e.g. when a new proof session starts). */
   clearAll: () => void;
-  /** Get the current entry for a goal, or undefined if not yet fetched. */
-  getEntry: (nodeId: string) => GoalDescriptionEntry | undefined;
 }
 
 export type GoalDescriptionStore = GoalDescriptionState &
@@ -37,7 +35,7 @@ export type GoalDescriptionStore = GoalDescriptionState &
 // ---------------------------------------------------------------------------
 
 export const useGoalDescriptionStore = create<GoalDescriptionStore>()(
-  subscribeWithSelector((set, get) => ({
+  subscribeWithSelector((set) => ({
     descriptions: new Map(),
 
     setLoading: (nodeId) => {
@@ -66,10 +64,6 @@ export const useGoalDescriptionStore = create<GoalDescriptionStore>()(
 
     clearAll: () => {
       set({ descriptions: new Map() });
-    },
-
-    getEntry: (nodeId) => {
-      return get().descriptions.get(nodeId);
     },
   })),
 );

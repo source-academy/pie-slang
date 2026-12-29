@@ -1,4 +1,3 @@
-import { useUIStore } from '../../store';
 import {
   getTacticsByCategory,
   CATEGORY_NAMES,
@@ -21,9 +20,6 @@ const TACTIC_GLYPH: Partial<Record<string, string>> = {
   elimEqual: '=',
   elimAbsurd: '⊥',
   apply: 'a',
-  then: '↪',
-  'go-Left': '←',
-  'go-Right': '→',
 };
 
 function getGlyph(tactic: TacticInfo): string {
@@ -68,24 +64,15 @@ export function TacticPalette() {
 }
 
 function DraggableTactic({ tactic }: { tactic: TacticInfo }) {
-  const setDraggingTactic = useUIStore((s) => s.setDraggingTactic);
-  const clearDragState = useUIStore((s) => s.clearDragState);
-
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData('application/tactic-type', tactic.type);
     e.dataTransfer.effectAllowed = 'copy';
-    setDraggingTactic(tactic.type);
-  };
-
-  const handleDragEnd = () => {
-    clearDragState();
   };
 
   return (
     <div
       draggable
       onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
       title={tactic.description}
       className={`pe-t-item${tactic.requiresContextVar ? ' ctx' : ''}`}
     >

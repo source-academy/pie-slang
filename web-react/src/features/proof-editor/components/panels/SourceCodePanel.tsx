@@ -1,5 +1,4 @@
 import { useState, useCallback, useRef } from 'react';
-import { useProofSession } from '../../hooks/useProofSession';
 import { useGeneratedProofScript } from '../../store';
 import { useExampleStore } from '../../store/example-store';
 import { missingPrelude, withPrelude } from '../../data/prelude';
@@ -14,6 +13,12 @@ interface SourceCodePanelProps {
   selectedClaim: string | null;
   /** Starts a proof of the claim, replacing the session in progress. */
   onSelectClaim: (claimName: string) => void;
+  isStarting: boolean;
+  /** Why the last start failed. */
+  startError: string | null;
+  onDismissError: () => void;
+  /** Whether the canvas shows a proof of the selected claim. */
+  hasActiveSession: boolean;
   onCollapse?: () => void;
 }
 
@@ -26,6 +31,10 @@ export function SourceCodePanel({
   theorems,
   selectedClaim,
   onSelectClaim,
+  isStarting,
+  startError,
+  onDismissError,
+  hasActiveSession,
   onCollapse,
 }: SourceCodePanelProps) {
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
@@ -34,22 +43,16 @@ export function SourceCodePanel({
   const sourceCode = useExampleStore((s) => s.exampleSource ?? '');
   const setExampleSource = useExampleStore((s) => s.setExampleSource);
 
-  const { isLoading, error, clearError, hasActiveSession } = useProofSession();
   const generatedScript = useGeneratedProofScript();
-
-  const handleSelectClaim = useCallback((claimName: string) => {
-    clearError();
-    onSelectClaim(claimName);
-  }, [clearError, onSelectClaim]);
 
   const handleRevealLine = useCallback((reveal: (line: number, column: number) => void) => {
     revealLine.current = reveal;
   }, []);
 
   const preludeToAdd = missingPrelude(sourceCode);
-  const badge = isLoading
+  const badge = isStarting
     ? { className: 'pe-sync-badge syncing', label: 'Starting…' }
-    : diagnostics.length > 0 || error
+    : diagnostics.length > 0 || startError
       ? { className: 'pe-sync-badge error', label: diagnostics.length > 0 ? `${diagnostics.length} problem${diagnostics.length !== 1 ? 's' : ''}` : 'Error' }
       : { className: 'pe-sync-badge', label: hasActiveSession ? 'Active' : 'Ready' };
 
@@ -78,7 +81,7 @@ export function SourceCodePanel({
         <button
           className="pe-btn"
           onClick={() => setExampleSource(withPrelude(sourceCode))}
-          disabled={isLoading || preludeToAdd.length === 0}
+          disabled={isStarting || preludeToAdd.length === 0}
           title={
             preludeToAdd.length === 0
               ? 'The source already defines everything in the prelude'
@@ -95,13 +98,13 @@ export function SourceCodePanel({
           claims={claims}
           theorems={theorems}
           selectedClaim={selectedClaim}
-          onSelect={handleSelectClaim}
-          disabled={isLoading}
+          onSelect={onSelectClaim}
+          disabled={isStarting}
         />
         <button
           className="pe-btn primary"
-          onClick={() => selectedClaim && handleSelectClaim(selectedClaim)}
-          disabled={isLoading || !selectedClaim}
+          onClick={() => selectedClaim && onSelectClaim(selectedClaim)}
+          disabled={isStarting || !selectedClaim}
           title="Discard the steps taken and start this proof again"
         >
           {hasActiveSession ? 'Restart' : 'Start proof'}
@@ -113,23 +116,23 @@ export function SourceCodePanel({
         <PieSourceEditor
           value={sourceCode}
           onChange={setExampleSource}
-          readOnly={isLoading}
+          readOnly={isStarting}
           height="100%"
           onDiagnostics={setDiagnostics}
           onRevealLine={handleRevealLine}
         />
       </div>
 
-      {(error || diagnostics.length > 0) && (
+      {(startError || diagnostics.length > 0) && (
         <div className="pe-diag-strip">
           <ul className="pe-diag-list">
-            {error && (
+            {startError && (
               <li className="pe-diag-row err">
                 <span className="sev" />
                 <span className="loc">proof</span>
                 <span className="msg">
-                  {error}{' '}
-                  <button className="underline" onClick={clearError}>dismiss</button>
+                  {startError}{' '}
+                  <button className="underline" onClick={onDismissError}>dismiss</button>
                 </span>
               </li>
             )}

@@ -34,9 +34,6 @@ export interface HintState {
   // Map of goalId -> hint state
   goalHints: Map<string, GoalHintState>;
 
-  // Currently active ghost node (only one at a time for clarity)
-  activeGhostNodeId: string | null;
-
   // API key for AI-powered hints (optional)
   apiKey: string | null;
 
@@ -71,14 +68,8 @@ export interface HintActions {
   // Create/update ghost node for a goal
   setGhostNode: (goalId: string, ghostNode: GhostNode | null) => void;
 
-  // Accept the ghost node (convert to real tactic)
-  acceptGhostNode: (goalId: string) => void;
-
   // Dismiss the ghost node
   dismissGhostNode: (goalId: string) => void;
-
-  // Get more detail (next hint level)
-  requestMoreDetail: (goalId: string) => void;
 
   moveGhostNode: (nodeId: string, position: { x: number; y: number }) => void;
 
@@ -93,12 +84,6 @@ export interface HintActions {
 
   // Clear all hints
   clearAllHints: () => void;
-
-  // Clear hint for a specific goal
-  clearHint: (goalId: string) => void;
-
-  // Get hint state for a goal
-  getGoalHintState: (goalId: string) => GoalHintState | undefined;
 }
 
 export type HintStore = HintState & HintActions;
@@ -132,7 +117,6 @@ const envLoraApiKey = env.VITE_LORA_API_KEY || null;
 
 const initialState: HintState = {
   goalHints: new Map(),
-  activeGhostNodeId: null,
   apiKey: loadFromStorage(STORAGE_KEY_API) || envApiKey,
   generalLlmProxyUrl: envGeneralLlmProxyUrl,
   loraServerUrl: loadFromStorage(STORAGE_KEY_LORA) || envLoraUrl,
@@ -145,7 +129,7 @@ const initialState: HintState = {
  * Manages the progressive hint system state including ghost nodes.
  */
 export const useHintStore = create<HintStore>()(
-  subscribeWithSelector((set, get) => ({
+  subscribeWithSelector((set) => ({
     ...initialState,
 
     requestHint: (goalId: string) => {
@@ -243,10 +227,7 @@ export const useHintStore = create<HintStore>()(
           newGoalHints.set(goalId, { ...existing, ghostNode });
         }
 
-        return {
-          goalHints: newGoalHints,
-          activeGhostNodeId: ghostNode?.id || null,
-        };
+        return { goalHints: newGoalHints };
       });
     },
 
@@ -262,12 +243,6 @@ export const useHintStore = create<HintStore>()(
       });
     },
 
-    acceptGhostNode: (goalId: string) => {
-      // This will be handled by the UI component to create a real tactic node
-      // Just clear the ghost node here
-      get().dismissGhostNode(goalId);
-    },
-
     dismissGhostNode: (goalId: string) => {
       set((state) => {
         const newGoalHints = new Map(state.goalHints);
@@ -275,32 +250,6 @@ export const useHintStore = create<HintStore>()(
 
         if (existing) {
           newGoalHints.set(goalId, { ...existing, ghostNode: null });
-        }
-
-        return {
-          goalHints: newGoalHints,
-          activeGhostNodeId: state.activeGhostNodeId === existing?.ghostNode?.id
-            ? null
-            : state.activeGhostNodeId,
-        };
-      });
-    },
-
-    requestMoreDetail: (goalId: string) => {
-      set((state) => {
-        const newGoalHints = new Map(state.goalHints);
-        const existing = newGoalHints.get(goalId);
-
-        if (existing && existing.currentLevel !== 'full') {
-          const nextLevel: HintLevel =
-            existing.currentLevel === 'category' ? 'tactic' : 'full';
-
-          newGoalHints.set(goalId, {
-            ...existing,
-            currentLevel: nextLevel,
-            isLoading: true,
-            error: null,
-          });
         }
 
         return { goalHints: newGoalHints };
@@ -323,23 +272,7 @@ export const useHintStore = create<HintStore>()(
     },
 
     clearAllHints: () => {
-      set({
-        goalHints: new Map(),
-        activeGhostNodeId: null,
-      });
-    },
-
-    clearHint: (goalId: string) => {
-      set((state) => {
-        const newGoalHints = new Map(state.goalHints);
-        newGoalHints.delete(goalId);
-
-        return { goalHints: newGoalHints };
-      });
-    },
-
-    getGoalHintState: (goalId: string) => {
-      return get().goalHints.get(goalId);
+      set({ goalHints: new Map() });
     },
   }))
 );
@@ -347,19 +280,6 @@ export const useHintStore = create<HintStore>()(
 // Convenience selectors
 export const useGoalHintState = (goalId: string) =>
   useHintStore((s) => s.goalHints.get(goalId));
-
-export const useActiveGhostNode = () =>
-  useHintStore((s) => {
-    if (!s.activeGhostNodeId) return null;
-    for (const hintState of s.goalHints.values()) {
-      if (hintState.ghostNode?.id === s.activeGhostNodeId) {
-        return hintState.ghostNode;
-      }
-    }
-    return null;
-  });
-
-export const useHintApiKey = () => useHintStore((s) => s.apiKey);
 
 /** The user's own General LLM key, or the build-time proxy; null when neither is set. */
 export function useGeneralLlmAccess(): GeneralLlmAccess | null {
