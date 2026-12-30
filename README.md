@@ -46,8 +46,7 @@ To get started with the Pie interpreter:
    (claim identity (-> Nat Nat))
    (define identity (λ (n) n))
    ```
-   For more information about the project, please visit our wiki pages.
-   To learn more about the language, you may read the book The Little Typer. Our wiki also contains a brief overview of the language.
+   To learn more about the language, read the book The Little Typer, the [overview](docs/pie_language/overview.md) or the [specification](docs/pie_language/pie_language_spec.md). How the implementation works is described in [docs/architecture.md](docs/architecture.md).
 
 ## Running the Frontend Locally
 
